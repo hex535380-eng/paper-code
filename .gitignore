@@ -1,0 +1,88 @@
+# ============================================================
+# Large model artifacts & caches (host externally, e.g. Zenodo)
+# ============================================================
+**/*.joblib
+**/*.pkl
+**/*.npz
+**/*.sqlite
+**/*.sqlite3
+**/*.pth
+**/*.pt
+**/*.safetensors
+
+# Public large datasets (link to source instead of committing)
+**/guacamol_train.csv
+
+# Agent runtime outputs (local conversations, runs, memory)
+capr_em_agent/outputs/
+
+# Prediction / training caches
+**/prediction_cache.sqlite
+**/catboost_info/
+**/cache/
+
+# ============================================================
+# Python
+# ============================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+develop-eggs/
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ============================================================
+# Editors / IDE
+# ============================================================
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ============================================================
+# OS
+# ============================================================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============================================================
+# Logs / temp
+# ============================================================
+*.log
+*.tmp
+*.bak
+*.out
+
+# ============================================================
+# Secrets
+# ============================================================
+.env
+*.key
+*.pem
+*.token
+credentials.json
+
+# ============================================================
+# Archives (do not commit; keep source code only)
+# ============================================================
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+# ============================================================
+# Note:
+# *.pkl.gz is intentionally NOT ignored, so bundled small
+# reference data such as SA-Score fpscores.pkl.gz is kept.
+# ============================================================

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block page_title %}User RNN backend{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="section-title"><div><span class="eyebrow">Strict backend mode</span><h2>Use the original RNN_generation token order with the uploaded checkpoint</h2><p>This version separates the pretrained checkpoint/token order from the target training corpus. The platform reconstructs the checkpoint-compatible token list using the original RNN_generation tokenizer and fine-tunes only on reaction-template products or CAPR feedback molecules. Sampling keeps the LSTM hidden state and does not inject replay/scaffold molecules when failures occur.</p></div><a class="btn primary" href="{{ url_for('rnn_finetuning') }}">Open fine-tuning</a></div>
+  <div class="metric-grid">
+    <div class="metric"><span>Backend root</span><b>{{ 'Ready' if backend.ready else 'Missing' }}</b><small>{{ backend.backend_root }}</small></div>
+    <div class="metric"><span>Uploaded archive</span><b>{{ 'Present' if backend.archive_present else 'Missing' }}</b><small>{{ backend.archive_path }}</small></div>
+    <div class="metric"><span>Required files</span><b>{{ backend.n_found }}/{{ backend.n_required }}</b><small>checked automatically</small></div>
+    <div class="metric"><span>Adapter mode</span><b>User RNN</b><small>original-token strict bridge</small></div>
+  </div>
+</section>
+<section class="grid two-col">
+  <div class="panel"><h3>Expected files</h3><ul class="status-list">{% for f in backend.files %}<li class="{{ 'ok' if f.exists else 'missing' }}"><b>{{ '✓' if f.exists else '×' }}</b><span>{{f.path}}</span><small>{{f.description}}</small></li>{% endfor %}</ul></div>
+  <div class="panel"><h3>Extraction instruction</h3><pre class="json-block">external/_incoming/RNN_generation(3).rar
+        ↓ extract here
+external/RNN_generation/
+        ├── configs.py
+        ├── launcher_of_clm.py
+        ├── data/guacamol_train.csv
+        ├── data/emsmiles.csv
+        ├── models/clm_rnn.py
+        └── record/gutl-0050-12.2942.pth</pre><p>After extraction, run <code>python scripts/check_user_rnn_backend.py</code> and <code>python scripts/check_strict_rnn_bridge.py --sample-n 50</code> to verify the folder and RNN sampling chain.</p></div>
+</section>
+<section class="panel"><h3>Optional command configuration</h3><p>If your <code>launcher_of_clm.py</code> uses a custom command-line interface, edit <code>external/user_rnn_backend_config.json</code>. The adapter supports placeholders such as <code>{corpus_smi}</code>, <code>{checkpoint_in}</code>, <code>{checkpoint_out}</code>, <code>{n}</code> and <code>{output_csv}</code>.</p></section>
+{% endblock %}

@@ -1,0 +1,46 @@
+{
+  "hat_threshold": 0.7894736842105263,
+  "outside_hat": 29,
+  "coupling": {
+    "rho_novelty_width": 0.10251957986764616,
+    "rho_novelty_error": 0.2139275089551332,
+    "rho_width_error": 0.46319389634306757
+  },
+  "stratified": [
+    {
+      "novelty_mean": 4.530200762584602,
+      "width_mean": 675.638987418754,
+      "abs_error_mean": 122.9019264012997,
+      "coverage": 0.918918918918919,
+      "n": 37
+    },
+    {
+      "novelty_mean": 6.4572542532643205,
+      "width_mean": 614.4964087271369,
+      "abs_error_mean": 103.17447175485098,
+      "coverage": 0.9166666666666666,
+      "n": 36
+    },
+    {
+      "novelty_mean": 8.321684843471202,
+      "width_mean": 613.1088511661536,
+      "abs_error_mean": 117.08637006379756,
+      "coverage": 0.9722222222222222,
+      "n": 36
+    },
+    {
+      "novelty_mean": 10.44096842584124,
+      "width_mean": 531.9399488947266,
+      "abs_error_mean": 132.80872184637494,
+      "coverage": 0.9444444444444444,
+      "n": 36
+    },
+    {
+      "novelty_mean": 18.982418547056053,
+      "width_mean": 791.4210166062227,
+      "abs_error_mean": 240.23254995645786,
+      "coverage": 0.7777777777777778,
+      "n": 36
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block page_title %}CAPR-guided active learning{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="panel form-panel">
+ <div class="section-title"><div><span class="eyebrow">Closed-loop generation</span><h2>Strict original-token User RNN → Dv/Tdec prediction → constraints → CAPR ranking → three-preference top-50% feedback</h2><p>The active-learning loop reconstructs the original RNN_generation token order from the pretrained corpus, fine-tunes only on the current feedback corpus, predicts Dv and Tdec (SAScore is removed), applies hard constraints Dv&gt;7500 and Tdec&gt;212, and runs three independent CAPR preference streams (Dv / Balanced / Tdec) for the configured number of rounds. Each round feeds the CAPR top 50% under that preference into the next round. No fallback molecules are injected.</p></div><button class="btn primary" type="submit">Run CAPR active learning</button></div>
+ <h3>Initial corpus and RNN update</h3>
+ <div class="form-grid">
+  <label>Initial corpus CSV<input type="file" name="corpus_file" required></label>
+  <label>AL rounds<input type="number" name="rounds" value="6" min="1"></label>
+  <label>Samples per round<input type="number" name="sample_n" value="1556" min="10"></label>
+  <label>Epochs per round<input type="number" name="epochs_per_round" value="2"></label>
+  <label>Batch size<input type="number" name="batch_size" value="128"></label>
+  <label>Learning rate<input type="number" step="0.00001" name="lr" value="0.0001"></label>
+  <label>Temperature<input type="number" step="0.05" name="temperature" value="0.9"></label>
+  <label>Device<select name="device"><option>cpu</option><option>cuda</option></select></label>
+ </div>
+ <h3>Hard constraints and CAPR preferences</h3>
+ <div class="form-grid">
+  <label>Preference streams (all three run in parallel)<input value="Dv-preferred + Balanced + Tdec-preferred" disabled></label>
+  <label>Dv minimum<input type="number" name="dv_min" value="7500"></label>
+  <label>Tdec minimum<input type="number" name="tdec_min" value="212"></label>
+  <label>N_SCAN<input type="number" name="n_scan" value="501"></label>
+  <label>W_LOW<input type="number" step="0.01" name="w_low" value="0.33"></label>
+  <label>W_HIGH<input type="number" step="0.01" name="w_high" value="0.67"></label>
+  <label>Feedback fraction<input type="number" step="0.05" name="feedback_fraction" value="0.5"></label>
+  <label>Minimum feedback<input type="number" name="min_feedback" value="5"></label>
+  <label>RNN mode<input value="strict original-token user RNN; no fallback" disabled></label>
+ </div>
+</form>
+<section class="panel"><h3>Tracked outputs</h3><div class="chips"><span>Validity</span><span>Uniqueness</span><span>Novelty</span><span>Returned fraction</span><span>Dv/Tdec pass fractions</span><span>CAPR score</span><span>Preference labels</span><span>Weight sensitivity</span><span>Top 50% feedback molecules (per preference)</span><span>Fixed GuacaMol vocabulary</span></div></section>
+{% endblock %}

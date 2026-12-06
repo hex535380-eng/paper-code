@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}RT–RNN–CAPR Studio{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">RC</div>
+      <div><b>RT–RNN–CAPR</b><span>Generative Studio</span></div>
+    </div>
+    <nav>
+      <a href="{{ url_for('dashboard') }}">Dashboard</a>
+      <a href="{{ url_for('reaction_templates') }}">Reaction Templates</a>
+      <a href="{{ url_for('template_generation') }}">Template Generation</a>
+      <a href="{{ url_for('rnn_backend') }}">User RNN Backend</a>
+      <a href="{{ url_for('rnn_finetuning') }}">RNN Fine-tuning</a>
+      <a href="{{ url_for('active_learning') }}">CAPR Active Learning</a>
+      <a href="{{ url_for('pipeline') }}">End-to-end Pipeline</a>
+      <a href="{{ url_for('archive') }}">Run Archive</a>
+    </nav>
+    <div class="side-note">
+      <b>Workflow</b>
+      <ol>
+        <li>Template expansion</li><li>RNN fine-tuning</li><li>Property scoring</li><li>CAPR feedback</li>
+      </ol>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div><span class="eyebrow">Interactive molecular design platform</span><h1>{% block page_title %}RT–RNN–CAPR Studio{% endblock %}</h1></div>
+      <a class="btn ghost" href="{{ url_for('health') }}" target="_blank">Health</a>
+    </header>
+    {% with messages=get_flashed_messages(with_categories=true) %}{% if messages %}<div class="flashes">{% for cat,msg in messages %}<div class="flash {{cat}}">{{msg}}</div>{% endfor %}</div>{% endif %}{% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<div class="modal" id="figModal"><div class="modal-bg" data-close></div><div class="modal-card"><div class="modal-head"><b id="modalTitle">Figure</b><button data-close>×</button></div><img id="modalImg" src=""></div></div>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body></html>

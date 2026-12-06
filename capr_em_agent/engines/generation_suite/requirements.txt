@@ -1,0 +1,12 @@
+Flask>=3.0.0
+pandas>=2.2
+numpy>=1.26
+matplotlib>=3.8
+scipy>=1.13
+scikit-learn==1.7.2
+joblib>=1.3
+tqdm>=4.65
+# RDKit: install EXACT version from exported TabPFN descriptor_schema.json; do not auto-upgrade it here.
+
+# Current deployed prediction bundles (verify export metadata before installation)
+tabpfn==9.1.0

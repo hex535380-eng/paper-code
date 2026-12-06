@@ -1,0 +1,15 @@
+{
+  "format": "CAPR_FINETUNED_V1",
+  "kind": "rnn",
+  "corpus_sha256": "a1f334a36c12f5d170230318ae4c1ef5302d2815174fc39928f58981731ca701",
+  "source_csv": "engines\\generation_suite\\data\\finetune\\emsmiles_canonical_nostereo_unique_1329.csv",
+  "initial_unique": 1329,
+  "epochs": 30,
+  "batch_size": 64,
+  "seed": 42,
+  "torch_version": "2.15.0+cu132",
+  "init_checkpoint": "original RNN fixed-vocabulary checkpoint (see training_run log)",
+  "vocab_sha256": "b78e544e0aecd937e038f03b4a172bf62a134c5560bbc911e630d6d3e54e8582",
+  "training_mode": "strict_original_token_bridge",
+  "checkpoint_sha256": "3c05343903770ccfb919680680ea3244ff0577b14f906021873a16cb55f91e01"
+}

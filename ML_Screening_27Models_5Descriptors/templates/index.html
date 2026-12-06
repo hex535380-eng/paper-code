@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Upload dataset | SMILES ML Studio{% endblock %}
+{% block content %}
+<section class="hero two-col">
+  <div>
+    <div class="eyebrow">Interactive molecular ML workflow</div>
+    <h1>Upload a SMILES dataset and launch a full property-prediction pipeline.</h1>
+    <p class="lead">Select SMILES and target columns, choose descriptor sets, benchmark up to 27 models, tune candidates, interpret the best model and export predictions.</p>
+    <div class="feature-row">
+      <div class="mini-card"><b>5</b><span>molecular representations</span></div>
+      <div class="mini-card"><b>27</b><span>regression algorithms</span></div>
+      <div class="mini-card"><b>135</b><span>possible descriptor-model pairs</span></div>
+    </div>
+  </div>
+  <div class="upload-card glass">
+    <h2>Start a new workflow</h2>
+    <form action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data" class="upload-form">
+      <label class="drop-zone">
+        <input type="file" name="dataset" accept=".csv" required>
+        <span class="drop-icon">⇪</span>
+        <strong>Choose CSV file</strong>
+        <small>Required columns: one SMILES column and one target property column</small>
+      </label>
+      <button class="primary-btn" type="submit">Upload and configure</button>
+    </form>
+    <div class="hint-box">Tip: use the sample CSV to check the interface before running your own dataset.</div>
+  </div>
+</section>
+
+<section class="workflow-strip glass">
+  <div><span>01</span>Data cleaning</div>
+  <div><span>02</span>Descriptor calculation</div>
+  <div><span>03</span>Model benchmark</div>
+  <div><span>04</span>Tuning & validation</div>
+  <div><span>05</span>Prediction export</div>
+</section>
+{% endblock %}

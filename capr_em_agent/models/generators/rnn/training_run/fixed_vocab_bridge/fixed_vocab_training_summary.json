@@ -1,0 +1,16 @@
+{
+  "checkpoint_in": "F:\\NC修改\\智能体\\202611281734\\capr_em_agent\\capr_em_agent\\engines\\generation_suite\\external\\RNN_generation\\record\\gutl-0050-12.2942.pth",
+  "checkpoint_out": "F:\\NC修改\\智能体\\202611281734\\capr_em_agent\\capr_em_agent\\models\\generators\\rnn\\training_run\\fixed_vocab_bridge\\checkpoint_original_tokenizer_round.pth",
+  "vocab_path": "F:\\NC修改\\智能体\\202611281734\\capr_em_agent\\capr_em_agent\\models\\generators\\rnn\\training_run\\fixed_vocab_bridge\\fixed_guacamol_vocab.json",
+  "n_input_smiles": 1329,
+  "n_trainable_smiles": 1329,
+  "n_excluded_oov": 0,
+  "vocab_size": 99,
+  "hidden_size": 256,
+  "num_layers": 3,
+  "bos_index": 92,
+  "eos_index": 0,
+  "tokenizer_source": "saved_token_file",
+  "missing_keys": [],
+  "unexpected_keys": []
+}

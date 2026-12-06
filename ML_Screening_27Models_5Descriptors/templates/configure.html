@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Configure workflow | SMILES ML Studio{% endblock %}
+{% block content %}
+<form action="{{ url_for('start_task', task_id=task_id) }}" method="post" class="config-layout">
+  <aside class="config-sidebar glass">
+    <h2>Workflow control</h2>
+    <p class="muted">{{ filename }}</p>
+
+    <div class="form-block">
+      <h3>Columns</h3>
+      <label>SMILES column
+        <select name="smiles_col" required>
+          {% for c in columns %}<option value="{{ c }}" {% if c|lower == 'smiles' %}selected{% endif %}>{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Target column
+        <select name="target_col" required>
+          {% for c in columns %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>ID column, optional
+        <select name="id_col">
+          <option value="">Auto-generate</option>
+          {% for c in columns %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+
+    <div class="form-block">
+      <h3>Split and CV</h3>
+      <label>Split strategy
+        <select name="split_mode">
+          <option value="random">Random split</option>
+          <option value="scaffold">Murcko scaffold split</option>
+        </select>
+      </label>
+      <div class="two-inputs">
+        <label>Test size<input type="number" name="test_size" value="0.20" step="0.05" min="0.05" max="0.50"></label>
+        <label>CV folds<input type="number" name="cv_folds" value="5" min="3" max="10"></label>
+      </div>
+      <label>Random seed<input type="number" name="random_state" value="42"></label>
+    </div>
+
+    <button class="primary-btn wide" type="submit">Launch ML workflow</button>
+  </aside>
+
+  <section class="config-main">
+    <div class="glass panel">
+      <div class="panel-head">
+        <h2>Dataset preview</h2>
+        <span class="pill">Task ID: {{ task_id }}</span>
+      </div>
+      <div class="table-wrap">{{ preview|safe }}</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="glass panel">
+        <h2>Data cleaning</h2>
+        <label class="check"><input type="checkbox" name="canonicalize" checked><span>Canonicalize SMILES</span></label>
+        <label class="check"><input type="checkbox" name="remove_invalid" checked><span>Remove invalid SMILES</span></label>
+        <label class="check"><input type="checkbox" name="merge_duplicates" checked><span>Merge duplicated molecules by mean target value</span></label>
+      </div>
+      <div class="glass panel">
+        <h2>Descriptor sets</h2>
+        {% for key, label in descriptors.items() %}
+        <label class="check"><input type="checkbox" name="descriptors" value="{{ key }}" checked><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="glass panel">
+      <div class="panel-head">
+        <h2>Model library</h2>
+        <div class="segmented">
+          <label><input type="radio" name="model_mode" value="fast"><span>Fast</span></label>
+          <label><input type="radio" name="model_mode" value="standard" checked><span>Standard</span></label>
+          <label><input type="radio" name="model_mode" value="full"><span>Full 27</span></label>
+        </div>
+      </div>
+      <p class="muted">Leave individual models unchecked and choose a mode, or explicitly select models below.</p>
+      <div class="model-grid">
+        {% for name, info in models.items() %}
+          <label class="model-chip"><input type="checkbox" name="models" value="{{ name }}"><span>{{ name }}</span><small>{{ info.family }}</small></label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="glass panel">
+        <h2>Hyperparameter tuning</h2>
+        <label class="check"><input type="checkbox" name="run_tuning" checked><span>Run RandomizedSearchCV for top candidates</span></label>
+        <div class="two-inputs">
+          <label>Top-k / descriptor<input type="number" name="top_k_per_descriptor" value="2" min="1" max="5"></label>
+          <label>Iterations<input type="number" name="n_iter" value="20" min="5" max="200"></label>
+        </div>
+      </div>
+      <div class="glass panel">
+        <h2>Interpretation and validation</h2>
+        <label class="check"><input type="checkbox" name="feature_importance" checked><span>Feature / permutation importance</span></label>
+        <label class="check"><input type="checkbox" name="shap"><span>SHAP summary, slower</span></label>
+        <label class="check"><input type="checkbox" name="y_randomization"><span>Y-randomization</span></label>
+        <label class="check"><input type="checkbox" name="applicability_domain" checked><span>Applicability domain</span></label>
+        <label class="check"><input type="checkbox" name="scaffold_validation" checked><span>Additional scaffold split validation</span></label>
+        <label>Y-randomization repeats<input type="number" name="y_randomization_times" value="20" min="5" max="200"></label>
+      </div>
+    </div>
+  </section>
+</form>
+{% endblock %}

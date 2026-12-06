@@ -1,0 +1,11 @@
+{
+  "source": "user-uploaded emsmiles.csv",
+  "original_records": 1456,
+  "valid_molecules": 1456,
+  "unique_canonical_nonstereo": 1329,
+  "max_canonical_length": 207,
+  "count_within_maxlen220": 1329,
+  "replacement_capacity_floor_50_percent": 664,
+  "sha256_original": "82b0b6d370e703face82176a1f11f463dc706f1636b5720bfbf906bc0f61f38f",
+  "note": "R1 corpus canonicalized from CSV at runtime; derived CSV is provided for auditing. Separate run groups are independently updated from this R1 corpus."
+}

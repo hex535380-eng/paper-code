@@ -1,0 +1,21 @@
+{
+  "format": "CAPR_FINETUNED_V1",
+  "kind": "vae",
+  "corpus_sha256": "a1f334a36c12f5d170230318ae4c1ef5302d2815174fc39928f58981731ca701",
+  "source_csv": "engines\\generation_suite\\data\\finetune\\emsmiles_canonical_nostereo_unique_1329.csv",
+  "initial_unique": 1329,
+  "epochs": 30,
+  "batch_size": 64,
+  "seed": 42,
+  "torch_version": "2.15.0+cu132",
+  "init_checkpoint": "engines\\generation_suite\\cache\\vae_n1273104_ep3.pt",
+  "init_checkpoint_sha256": "39e466aa179de4bcf9c7c0e96f7c24fddf2010766c03bc699266d206935864e2",
+  "actual_training_samples": 1329,
+  "maxlen": 220,
+  "history_last_epoch": {
+    "epoch": 30,
+    "loss": 0.23868043153058915,
+    "beta": 1.0
+  },
+  "checkpoint_sha256": "651b354ffdf5584e817b90d10a4e2ea16de962fed9e86334e16e04b218cf1491"
+}

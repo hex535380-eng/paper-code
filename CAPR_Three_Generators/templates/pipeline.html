@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block page_title %}End-to-end RT–UserRNN–CAPR pipeline{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="panel form-panel">
+  <div class="section-title"><div><span class="eyebrow">One-click full workflow</span><h2>Seed SMILES → reaction templates → strict original-token user RNN fine-tuning → three-preference CAPR active learning</h2><p>This module runs the complete strict original-token closed-loop workflow and saves template products, target-only RNN fine-tuning corpora, backend logs, sampled molecules, predicted Dv/Tdec (SAScore removed), hard constraints Dv&gt;7500 and Tdec&gt;212, CAPR scores, weight sensitivity analysis, and the CAPR top-50% feedback molecules for each of the three preferences (Dv / Balanced / Tdec) across the configured number of rounds. No fallback molecules are injected.</p></div><button class="btn primary" type="submit">Run full user-RNN pipeline</button></div>
+  <h3>Stage I. Reaction-template expansion</h3>
+  <div class="form-grid">
+    <label>Seed file (.csv/.smi/.txt)<input type="file" name="seed_file"></label>
+    <label>Maximum products per seed<input type="number" name="max_products_per_seed" value="30" min="1"></label>
+    <label>Element filter<select name="element_filter"><option value="CHNO">C/H/N/O only</option><option value="ANY">Any element</option></select></label>
+  </div>
+  <div class="toolbar"><button class="btn small" type="button" id="selectAll">Select all</button><button class="btn small" type="button" id="clearAll">Clear</button><input id="templateFilter" placeholder="Filter templates..."></div>
+  <div class="template-select-grid" id="templateCards">{% for t in templates %}<label class="template-card" data-text="{{t.template_id}} {{t.template_family}} {{t.smarts}}"><input type="checkbox" name="template_ids" value="{{t.template_id}}" checked><span class="badge">{{t.template_family}}</span><b>#{{t.template_id}}</b><code>{{t.smarts}}</code></label>{% endfor %}</div>
+  <h3>Stage II–III. User RNN and CAPR active learning</h3>
+  <div class="form-grid">
+    <label>AL rounds<input type="number" name="rounds" value="6" min="1"></label>
+    <label>Samples per round<input type="number" name="sample_n" value="1556" min="10"></label>
+    <label>Feedback fraction<input type="number" step="0.05" name="feedback_fraction" value="0.5"></label>
+    <label>Preference streams (all three run in parallel)<input value="Dv-preferred + Balanced + Tdec-preferred" disabled></label>
+    <label>Dv minimum<input type="number" name="dv_min" value="7500"></label>
+    <label>Tdec minimum<input type="number" name="tdec_min" value="212"></label>
+    <label>N_SCAN<input type="number" name="n_scan" value="501"></label>
+    <label>W_LOW<input type="number" step="0.01" name="w_low" value="0.33"></label>
+    <label>W_HIGH<input type="number" step="0.01" name="w_high" value="0.67"></label>
+    <label>Epochs per round<input type="number" name="epochs_per_round" value="2"></label>
+    <label>Batch size<input type="number" name="batch_size" value="128"></label>
+    <label>Learning rate<input type="number" step="0.00001" name="lr" value="0.0001"></label>
+    <label>Temperature<input type="number" step="0.05" name="temperature" value="0.9"></label>
+    <label>Minimum feedback<input type="number" name="min_feedback" value="5"></label>
+    <label>Device<select name="device"><option>cpu</option><option>cuda</option></select></label>
+    <label>RNN mode<input value="strict original-token user RNN; no fallback" disabled></label>
+  </div>
+</form>
+{% endblock %}

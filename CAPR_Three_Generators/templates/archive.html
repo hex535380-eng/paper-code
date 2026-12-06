@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block page_title %}Run archive{% endblock %}
+{% block content %}<section class="panel"><h2>Saved runs</h2><ul class="archive-list">{% for r in runs %}<li><div><b>{{r.run_id}}</b><small>{{r.summary.mode}}</small></div><a class="btn small" href="{{url_for('results',run_id=r.run_id)}}">Open</a></li>{% else %}<li>No saved runs yet.</li>{% endfor %}</ul></section>{% endblock %}

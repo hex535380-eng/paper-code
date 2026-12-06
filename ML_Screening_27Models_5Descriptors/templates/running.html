@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Running workflow | SMILES ML Studio{% endblock %}
+{% block content %}
+<section class="run-card glass" data-task-id="{{ task_id }}">
+  <div class="spinner-orb"></div>
+  <h1>Machine-learning workflow is running</h1>
+  <p class="lead" id="status-message">Starting...</p>
+  <div class="progress-shell"><div class="progress-fill" id="progress-fill" style="width: 1%"></div></div>
+  <div class="progress-meta"><span id="progress-text">1%</span><span>Task ID: {{ task_id }}</span></div>
+  <div class="timeline">
+    <div>Data cleaning</div><div>Descriptors</div><div>Benchmark</div><div>Tuning</div><div>Validation</div><div>Export</div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/status.js') }}"></script>
+{% endblock %}

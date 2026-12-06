@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Workflow error | SMILES ML Studio{% endblock %}
+{% block content %}
+<section class="glass panel error-panel">
+  <h1>Workflow not completed</h1>
+  <p>{{ error }}</p>
+  <a class="secondary-btn" href="{{ url_for('index') }}">Start again</a>
+</section>
+{% endblock %}

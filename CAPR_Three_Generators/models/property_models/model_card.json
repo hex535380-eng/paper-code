@@ -1,0 +1,24 @@
+{
+  "models": [
+    {
+      "target": "Tdec",
+      "source_target": "Td",
+      "n_training": 1028,
+      "n_estimators": 4,
+      "rdkit_version": "2026.03.2",
+      "file": "tdec_model.joblib",
+      "sha256": "c827df151521b4c303e584acfaf974a65a65b63c3a534c71d16838757f71b970"
+    },
+    {
+      "target": "Dv",
+      "source_target": "Dv",
+      "n_training": 903,
+      "n_estimators": 64,
+      "rdkit_version": "2026.03.2",
+      "file": "dv_model.joblib",
+      "sha256": "6a14fa70b07caa27d239dc7484686272ce51f52622e60c6a90eeb12c81d02c3c"
+    }
+  ],
+  "device": "cuda",
+  "uncertainty_note": "q10-q90 Gaussian-equivalent spread; do not call calibrated SD without calibration evidence"
+}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block page_title %}Reaction template library{% endblock %}
+{% block content %}
+<section class="panel"><div class="section-title"><div><span class="eyebrow">Template selection</span><h2>Reaction-inspired SMARTS transformation rules</h2><p>The templates are computational structural transformation rules. They are used to expand candidate molecular space and do not by themselves establish experimental synthetic feasibility.</p></div><input id="tableSearch" placeholder="Search template ID, family or SMARTS..."></div>
+<div class="chips filter-chips"><button class="chip active" data-family="all">All</button>{% for f in families %}<button class="chip" data-family="{{f}}">{{f}}</button>{% endfor %}</div>
+<div class="table-wrap"><table class="data-table" id="templateTable"><thead><tr><th>ID</th><th>Family</th><th>SMARTS transformation rule</th></tr></thead><tbody>{% for t in templates %}<tr data-family="{{t.template_family}}"><td>{{t.template_id}}</td><td><span class="badge">{{t.template_family}}</span></td><td><code>{{t.smarts}}</code></td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

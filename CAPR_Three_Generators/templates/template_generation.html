@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block page_title %}Template-based molecular generation{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="panel form-panel">
+  <div class="section-title"><div><span class="eyebrow">Stage I</span><h2>Generate a template-derived molecular library</h2><p>Upload seed SMILES or use the built-in seed library, select reaction templates, and generate sanitized, canonicalized and deduplicated products.</p></div><button class="btn primary" type="submit">Run template generation</button></div>
+  <div class="form-grid">
+    <label>Seed file (.csv/.smi/.txt)<input type="file" name="seed_file"></label>
+    <label>Maximum products per seed<input type="number" name="max_products_per_seed" value="50" min="1"></label>
+    <label>Element filter<select name="element_filter"><option value="CHNO">C/H/N/O only</option><option value="ANY">Any element</option></select></label>
+  </div>
+  <h3>Select templates</h3><div class="toolbar"><button class="btn small" type="button" id="selectAll">Select all</button><button class="btn small" type="button" id="clearAll">Clear</button><input id="templateFilter" placeholder="Filter templates..."></div>
+  <div class="template-select-grid" id="templateCards">{% for t in templates %}<label class="template-card" data-text="{{t.template_id}} {{t.template_family}} {{t.smarts}}"><input type="checkbox" name="template_ids" value="{{t.template_id}}" checked><span class="badge">{{t.template_family}}</span><b>#{{t.template_id}}</b><code>{{t.smarts}}</code></label>{% endfor %}</div>
+</form>
+<section class="panel"><h3>Built-in seed preview</h3><div class="table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>SMILES</th></tr></thead><tbody>{% for s in seeds %}<tr><td>{{s.seed_id}}</td><td><code>{{s.SMILES}}</code></td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

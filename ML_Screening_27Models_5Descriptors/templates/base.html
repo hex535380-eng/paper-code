@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SMILES ML Studio{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <header class="topbar">
+    <a href="{{ url_for('index') }}" class="brand">
+      <span class="brand-mark">◇</span>
+      <span>SMILES ML Studio</span>
+    </a>
+    <nav>
+      <a href="{{ url_for('index') }}">Upload</a>
+      <a href="{{ url_for('sample') }}">Sample CSV</a>
+      <span class="pill">5 descriptors</span>
+      <span class="pill">27 models</span>
+    </nav>
+  </header>
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-zone">
+          {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer">
+    <span>General SMILES-to-property machine-learning workflow</span>
+    <span>Local Flask edition</span>
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

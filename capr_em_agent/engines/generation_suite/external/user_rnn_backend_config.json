@@ -1,0 +1,7 @@
+{
+  "note": "Optional. Use these only if you have upgraded launcher_of_clm.py with fixed-vocabulary command-line APIs. By default the platform uses the internal fixed-vocabulary bridge and does not concatenate GuacaMol rows into the target corpus.",
+  "fixed_vocab_finetune_command_example": ["{python}", "{launcher}", "--mode", "finetune-fixed-vocab", "--input", "{backend_csv}", "--smi-idx", "{smi_idx}", "--vocab", "{vocab_path}", "--guacamol", "{guacamol_csv}", "--checkpoint-in", "{checkpoint_in}", "--checkpoint-out", "{checkpoint_out}", "--epochs", "{epochs}", "--batch-size", "{batch_size}", "--lr", "{lr}", "--device", "{device}"],
+  "fixed_vocab_generate_command_example": ["{python}", "{launcher}", "--mode", "generate-fixed-vocab", "--checkpoint", "{checkpoint}", "--vocab", "{vocab_path}", "--num", "{n}", "--temperature", "{temperature}", "--output", "{output_csv}", "--device", "{device}"],
+  "fixed_vocab_finetune_command": [],
+  "fixed_vocab_generate_command": []
+}

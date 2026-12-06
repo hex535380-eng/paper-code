@@ -1,0 +1,33 @@
+# Default runtime configuration for the CAPR-EM autonomous agent.
+# Values here can be overridden by environment variables and CLI arguments.
+
+language_model:
+  provider: deepseek
+  model: deepseek-chat
+  base_url: https://api.deepseek.com
+  temperature: 0.3
+  max_steps: 8
+
+agent:
+  default_mode: reactive          # reactive | planning
+  max_retries: 2
+  weak_score_threshold: 0.15
+  long_term_memory: true
+
+design:
+  required_n: 50
+  max_rounds: 6
+  generation_method: rnn          # rnn | vae | transformer | template | hybrid
+  preference_mode: Balanced       # Dv_preferred | Balanced | Tdec_preferred
+  constraints:
+    dv_min: 8500.0
+    tdec_min: 200.0
+    sascore_max: 7.0
+  diversity:
+    tanimoto_max: 0.85
+
+retrieval:
+  chunk_size: 900
+  top_k: 5
+  enable_dense: false
+  enable_reranker: false

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Results | SMILES ML Studio{% endblock %}
+{% block content %}
+<section class="results-head glass">
+  <div>
+    <div class="eyebrow">Completed workflow</div>
+    <h1>{{ summary.best_descriptor }} + {{ summary.best_model }}</h1>
+    <p class="lead">Final model selected by cross-validated performance; independent test metrics are reported below.</p>
+  </div>
+  <div class="download-stack">
+    <a class="secondary-btn" href="{{ url_for('download', task_id=task_id, filename=summary.model_file) }}">Download best model</a>
+    <a class="secondary-btn" href="{{ url_for('download', task_id=task_id, filename='summary.json') }}">Download summary JSON</a>
+    <a class="primary-btn" href="{{ url_for('predict', task_id=task_id) }}">External prediction</a>
+  </div>
+</section>
+
+<section class="metric-grid">
+  <div class="metric-card glass"><span>Train R²</span><b>{{ '%.4f'|format(summary.train_metrics.R2) }}</b></div>
+  <div class="metric-card glass"><span>Test R²</span><b>{{ '%.4f'|format(summary.test_metrics.R2) }}</b></div>
+  <div class="metric-card glass"><span>Test MAE</span><b>{{ '%.3f'|format(summary.test_metrics.MAE) }}</b></div>
+  <div class="metric-card glass"><span>Test RMSE</span><b>{{ '%.3f'|format(summary.test_metrics.RMSE) }}</b></div>
+  <div class="metric-card glass"><span>Train / Test</span><b>{{ summary.train_size }} / {{ summary.test_size }}</b></div>
+  <div class="metric-card glass"><span>Valid molecules</span><b>{{ summary.cleaning_report.final_rows }}</b></div>
+</section>
+
+<section class="glass panel">
+  <h2>Generated figures</h2>
+  <div class="figure-grid">
+    {% for fig in summary.figures %}
+      <figure>
+        <img src="{{ url_for('figure', task_id=task_id, filename=fig) }}" alt="{{ fig }}">
+        <figcaption>{{ fig }}</figcaption>
+      </figure>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="glass panel">
+    <div class="panel-head"><h2>Top baseline combinations</h2><a href="{{ url_for('download', task_id=task_id, filename='baseline_results.csv') }}">CSV</a></div>
+    <div class="table-wrap">{{ baseline_html|safe }}</div>
+  </div>
+  <div class="glass panel">
+    <div class="panel-head"><h2>Tuned candidates</h2>{% if summary.tuned_results %}<a href="{{ url_for('download', task_id=task_id, filename=summary.tuned_results) }}">CSV</a>{% endif %}</div>
+    <div class="table-wrap">{{ tuned_html|safe }}</div>
+  </div>
+</section>
+
+<section class="download-row glass">
+  <a href="{{ url_for('download', task_id=task_id, filename='cleaned_data.csv') }}">cleaned_data.csv</a>
+  <a href="{{ url_for('download', task_id=task_id, filename='test_set_predictions.csv') }}">test_set_predictions.csv</a>
+  <a href="{{ url_for('download', task_id=task_id, filename='model_metadata.json') }}">model_metadata.json</a>
+  <a href="{{ url_for('download', task_id=task_id, filename='summary.txt') }}">summary.txt</a>
+</section>
+{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block page_title %}Run progress{% endblock %}
+{% block content %}
+<section class="panel progress-panel" data-task-id="{{task.task_id}}"><span class="eyebrow">{{task.title}}</span><h2 id="taskState">{{task.state}}</h2><p id="progressMessage">{{task.message}}</p><div class="progress-track"><div id="progressBar" style="width:{{task.progress}}%"></div></div><div class="progress-row"><b id="progressValue">{{task.progress}}%</b><a class="btn primary" id="viewResults" style="display:none" href="#">View results</a></div><pre class="error-box" id="errorBox" style="display:none"></pre></section>
+<section class="panel"><h3>Run log</h3><ul class="run-log" id="runLog">{% for row in task.logs %}<li><span>{{row.time}}</span>{{row.message}}</li>{% endfor %}</ul></section>
+{% endblock %}

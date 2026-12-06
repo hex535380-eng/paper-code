@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}External prediction | SMILES ML Studio{% endblock %}
+{% block content %}
+<section class="hero two-col">
+  <div>
+    <div class="eyebrow">External SMILES screening</div>
+    <h1>Use the trained model to predict new molecules.</h1>
+    <p class="lead">Upload a CSV containing a SMILES column. The system will compute the same descriptor set used by the best model and export predictions.</p>
+    <a class="secondary-btn" href="{{ url_for('results', task_id=task_id) }}">Back to results</a>
+  </div>
+  <div class="upload-card glass">
+    <h2>Prediction input</h2>
+    {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+    <form action="{{ url_for('predict', task_id=task_id) }}" method="post" enctype="multipart/form-data" class="upload-form">
+      <label>SMILES column name<input type="text" name="smiles_col" value="SMILES" required></label>
+      <label class="drop-zone">
+        <input type="file" name="external" accept=".csv" required>
+        <span class="drop-icon">⇪</span>
+        <strong>Choose external CSV</strong>
+      </label>
+      <button class="primary-btn" type="submit">Predict external molecules</button>
+    </form>
+    {% if result_file %}
+      <div class="success-box">Prediction completed. <a href="{{ url_for('download', task_id=task_id, filename=result_file) }}">Download {{ result_file }}</a></div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

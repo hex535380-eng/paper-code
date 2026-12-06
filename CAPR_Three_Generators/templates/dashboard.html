@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block page_title %}End-to-end generation dashboard{% endblock %}
+{% block content %}
+<section class="hero panel">
+  <div><span class="eyebrow">Two-stage generation + user RNN backend + CAPR active learning</span>
+  <h2>Reaction-template-seeded and CAPR-guided RNN molecular generation</h2>
+  <p>The platform expands seed molecules using selectable SMARTS reaction templates, saves the generated library as a fine-tuning corpus, calls the uploaded <code>RNN_generation</code> backend, samples new molecules, predicts properties and performs CAPR-guided top-50% feedback for iterative RNN updating.</p></div>
+  <div class="hero-actions"><a class="btn primary" href="{{ url_for('pipeline') }}">Run full workflow</a><a class="btn secondary" href="{{ url_for('rnn_backend') }}">Check user RNN backend</a></div>
+</section>
+<section class="metric-grid">
+  <div class="metric"><span>Templates</span><b>{{n_templates}}</b><small>reaction-inspired SMARTS rules</small></div>
+  <div class="metric"><span>Seed SMILES</span><b>{{n_seeds}}</b><small>built-in input structures</small></div>
+  <div class="metric"><span>User RNN backend</span><b>{{ 'Ready' if backend.ready else 'Need extract' }}</b><small>{{backend.n_found}}/{{backend.n_required}} required files found</small></div>
+  <div class="metric"><span>Property models</span><b>{{ 'Ready' if models.dv_model and models.tdec_model else 'Proxy mode' }}</b><small>Dv/Tdec joblib models or descriptor proxy</small></div>
+</section>
+<section class="workflow panel">
+  <div class="flow-step"><b>1</b><h3>RT library</h3><p>Search, filter and select nitration, nitramine, azidation, heterocycle and other reaction-inspired templates.</p></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><b>2</b><h3>Template corpus</h3><p>Sanitize, canonicalize, deduplicate and export template products as an RNN fine-tuning corpus.</p></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><b>3</b><h3>User RNN</h3><p>Call <code>external/RNN_generation</code> for fine-tuning and sampling rather than the built-in demo RNN.</p></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-step"><b>4</b><h3>CAPR feedback</h3><p>Rank feasible generated molecules by CAPR score and feed back the top 50% to update the RNN round by round.</p></div>
+</section>
+<section class="grid two-col">
+ <div class="panel"><h3>RNN backend file status</h3><ul class="status-list">{% for f in backend.files %}<li class="{{ 'ok' if f.exists else 'missing' }}"><b>{{ '✓' if f.exists else '×' }}</b><span>{{f.path}}</span><small>{{f.description}}</small></li>{% endfor %}</ul></div>
+ <div class="panel"><h3>Latest runs</h3><ul class="file-list">{% for r in latest %}<li><a href="{{ url_for('results', run_id=r.run_id) }}">{{r.run_id}}</a><small>{{r.summary.mode}}</small></li>{% else %}<li>No runs yet.</li>{% endfor %}</ul></div>
+</section>
+<section class="panel"><h3>Template family distribution</h3><div class="chips">{% for k,v in families.items() %}<span>{{k}} <b>{{v}}</b></span>{% endfor %}</div></section>
+{% endblock %}

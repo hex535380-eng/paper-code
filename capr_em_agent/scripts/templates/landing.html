@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAPR-EM · Energetic Materials Design Agent</title>
+<style>
+:root {
+  --bg: #05070d;
+  --text: #e8eef7;
+  --muted: #93a1b5;
+  --accent: #2dd4ee;
+  --accent-2: #5b8cff;
+  --accent-3: #8b5cf6;
+  --line: rgba(120, 160, 210, .18);
+  --glass: rgba(18, 26, 40, .55);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Animated ambient background */
+#particles {
+  position: fixed; inset: 0; z-index: 0;
+}
+.blob {
+  position: fixed; border-radius: 50%; filter: blur(90px);
+  opacity: .42; z-index: 0; pointer-events: none;
+}
+.blob.b1 {
+  width: 520px; height: 520px; left: -120px; top: -140px;
+  background: radial-gradient(circle, #0ea5c4, transparent 65%);
+  animation: drift1 18s ease-in-out infinite;
+}
+.blob.b2 {
+  width: 560px; height: 560px; right: -160px; top: 8%;
+  background: radial-gradient(circle, #4f46e5, transparent 65%);
+  animation: drift2 22s ease-in-out infinite;
+}
+.blob.b3 {
+  width: 480px; height: 480px; left: 32%; bottom: -220px;
+  background: radial-gradient(circle, #0891b2, transparent 65%);
+  animation: drift3 20s ease-in-out infinite;
+}
+@keyframes drift1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(90px,70px) scale(1.12); } }
+@keyframes drift2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-100px,90px) scale(1.08); } }
+@keyframes drift3 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(60px,-80px) scale(1.15); } }
+
+/* Floating molecule decorations */
+.mol-deco { position: fixed; z-index: 1; opacity: .16; pointer-events: none; }
+.mol-deco svg { width: 100%; height: 100%; }
+.mol-deco.m1 { width: 150px; height: 150px; left: 7%; top: 22%; animation: float 11s ease-in-out infinite; }
+.mol-deco.m2 { width: 110px; height: 110px; right: 9%; top: 30%; animation: float 13s ease-in-out infinite reverse; }
+.mol-deco.m3 { width: 130px; height: 130px; right: 16%; bottom: 14%; animation: float 12s ease-in-out infinite; }
+.mol-deco.m4 { width: 96px; height: 96px; left: 13%; bottom: 18%; animation: float 14s ease-in-out infinite reverse; }
+@keyframes float { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-26px) rotate(10deg); } }
+
+/* Layout */
+.wrap {
+  position: relative; z-index: 2;
+  min-height: 100vh; display: flex; flex-direction: column;
+}
+.nav {
+  display: flex; align-items: center; gap: 12px;
+  padding: 22px clamp(20px, 5vw, 64px);
+}
+.logo {
+  width: 42px; height: 42px; border-radius: 12px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 8px 26px rgba(45, 212, 238, .35);
+}
+.logo svg { width: 24px; height: 24px; }
+.nav .name { font-weight: 700; font-size: 16px; letter-spacing: .04em; }
+.nav .tag { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.nav .nav-status { margin-left: auto; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.pulse { width: 9px; height: 9px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 0 rgba(52,211,153,.7); animation: pulse 2s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.6); } 70% { box-shadow: 0 0 0 12px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
+
+.hero {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 30px clamp(18px, 6vw, 80px) 60px;
+}
+.eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--accent);
+  border: 1px solid var(--line); background: var(--glass);
+  padding: 8px 16px; border-radius: 999px; margin-bottom: 28px;
+  backdrop-filter: blur(10px);
+}
+.eyebrow .diamond { width: 7px; height: 7px; transform: rotate(45deg); background: var(--accent); }
+h1 {
+  font-size: clamp(34px, 6.4vw, 72px); line-height: 1.05; font-weight: 800;
+  letter-spacing: -.02em; max-width: 1000px;
+}
+h1 .grad {
+  background: linear-gradient(100deg, var(--accent) 0%, var(--accent-2) 48%, var(--accent-3) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  background-size: 200% auto; animation: shine 6s linear infinite;
+}
+@keyframes shine { to { background-position: 200% center; } }
+.lead {
+  margin-top: 22px; font-size: clamp(15px, 1.7vw, 19px); color: var(--muted);
+  max-width: 720px; line-height: 1.7;
+}
+.cta-row { margin-top: 40px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.cta {
+  display: inline-flex; align-items: center; gap: 10px;
+  font: inherit; font-size: 15.5px; font-weight: 700; text-decoration: none;
+  padding: 15px 32px; border-radius: 14px; cursor: pointer;
+  color: #04222c; background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 14px 38px rgba(45, 212, 238, .3);
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.cta:hover { transform: translateY(-3px); box-shadow: 0 20px 48px rgba(45, 212, 238, .42); }
+.cta svg { width: 18px; height: 18px; }
+.cta.ghost {
+  color: var(--text); background: var(--glass); border: 1px solid var(--line);
+  box-shadow: none; backdrop-filter: blur(10px);
+}
+.cta.ghost:hover { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(45,212,238,.3); }
+
+/* Capability cards */
+.cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px; width: 100%; max-width: 1180px; margin-top: 64px;
+}
+.card {
+  background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
+  padding: 24px 22px; text-align: left; backdrop-filter: blur(12px);
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+.card:hover {
+  transform: translateY(-5px); border-color: rgba(45, 212, 238, .45);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .35);
+}
+.card .ic {
+  width: 44px; height: 44px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(45, 212, 238, .12); color: var(--accent); margin-bottom: 16px;
+}
+.card .ic svg { width: 22px; height: 22px; }
+.card h3 { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+.card p { font-size: 13.5px; color: var(--muted); line-height: 1.65; }
+
+.footer {
+  position: relative; z-index: 2; text-align: center;
+  padding: 26px; font-size: 12px; color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 720px) {
+  .nav-status { display: none; }
+  .mol-deco.m3, .mol-deco.m4 { display: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="particles"></canvas>
+<div class="blob b1"></div>
+<div class="blob b2"></div>
+<div class="blob b3"></div>
+
+<!-- Floating molecular rings -->
+<div class="mol-deco m1"><svg viewBox="0 0 100 100" fill="none" stroke="#7dd3fc" stroke-width="2"><polygon points="50,8 86,29 86,71 50,92 14,71 14,29"/><circle cx="50" cy="8" r="4" fill="#7dd3fc"/><circle cx="86" cy="71" r="4" fill="#7dd3fc"/></svg></div>
+<div class="mol-deco m2"><svg viewBox="0 0 100 100" fill="none" stroke="#818cf8" stroke-width="2"><polygon points="50,10 85,30 85,70 50,90 15,70 15,30"/><path d="M50 10L50 90M15 30L85 70M85 30L15 70"/></svg></div>
+<div class="mol-deco m3"><svg viewBox="0 0 100 100" fill="none" stroke="#2dd4ee" stroke-width="2"><polygon points="50,8 86,29 86,71 50,92 14,71 14,29"/><circle cx="14" cy="29" r="4" fill="#2dd4ee"/><circle cx="50" cy="92" r="4" fill="#2dd4ee"/></svg></div>
+<div class="mol-deco m4"><svg viewBox="0 0 100 100" fill="none" stroke="#a5b4fc" stroke-width="2"><polygon points="50,12 82,31 82,69 50,88 18,69 18,31"/></svg></div>
+
+<div class="wrap">
+  <nav class="nav">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#04222c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7L4.5 18a2 2 0 0 0 1.8 3h11.4a2 2 0 0 0 1.8-3L14 9V2"/><path d="M8 2h8"/><circle cx="12" cy="15" r="1.4" fill="#04222c" stroke="none"/></svg>
+    </div>
+    <div>
+      <div class="name">CAPR-EM</div>
+      <div class="tag">Energetic Materials Design Agent</div>
+    </div>
+    <div class="nav-status"><span class="pulse"></span>Engine ready</div>
+  </nav>
+
+  <main class="hero">
+    <div class="eyebrow"><span class="diamond"></span>Autonomous molecular design</div>
+    <h1>Design next-generation <span class="grad">energetic materials</span> with an autonomous research agent</h1>
+    <p class="lead">
+      Generate feasible candidate molecules with RNN, VAE and Transformer backends,
+      predict detonation performance, retrieve supporting literature, and inspect
+      structures in an interactive three-dimensional viewer.
+    </p>
+
+    <div class="cta-row">
+      <a class="cta" href="/console">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-14 9V3z"/></svg>
+        Enter Console
+      </a>
+      <a class="cta ghost" href="/console">View capabilities</a>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="3.2"/></svg></div>
+        <h3>Autonomous tool selection</h3>
+        <p>The agent chooses the right tool each turn, reflects on outcomes, and revises its plan rather than following fixed rules.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg></div>
+        <h3>Property prediction</h3>
+        <p>Validated models estimate detonation velocity and decomposition temperature with honest uncertainty reporting.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 20 7.5 20 16.5 12 21 4 16.5 4 7.5"/></svg></div>
+        <h3>Three-generator design</h3>
+        <p>RNN, VAE and Transformer backends feed a constraint-aware CAPR ranking of feasible candidates.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
+        <h3>Literature retrieval</h3>
+        <p>A local index grounds answers in retrieved references with transparent source citations.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg></div>
+        <h3>3D structure viewer</h3>
+        <p>Rotate and zoom optimized ball-and-stick conformations, with stick, spacefill and line representations.</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg></div>
+        <h3>Planning and memory</h3>
+        <p>Long-term memory, reflection and asynchronous tasks support multi-step research workflows.</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">CAPR-EM · Reproducible energetic-materials research workspace</footer>
+</div>
+
+<script>
+/* Lightweight particle network */
+const canvas = document.getElementById("particles");
+const ctx = canvas.getContext("2d");
+let points = [], mouse = { x: null, y: null };
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const count = Math.min(110, Math.floor((canvas.width * canvas.height) / 16000));
+  points = Array.from({ length: count }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    vx: (Math.random() - .5) * .45,
+    vy: (Math.random() - .5) * .45,
+    r: Math.random() * 1.6 + .6
+  }));
+}
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+    if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+    if (mouse.x !== null) {
+      const dx = p.x - mouse.x, dy = p.y - mouse.y, d = Math.hypot(dx, dy);
+      if (d < 130) { p.x += dx / d * .6; p.y += dy / d * .6; }
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(125, 211, 252, .75)";
+    ctx.fill();
+    for (let j = i + 1; j < points.length; j++) {
+      const q = points[j], dist = Math.hypot(p.x - q.x, p.y - q.y);
+      if (dist < 120) {
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+        ctx.strokeStyle = "rgba(93, 140, 255, " + (1 - dist / 120) * .28 + ")";
+        ctx.lineWidth = 1; ctx.stroke();
+      }
+    }
+  }
+  requestAnimationFrame(draw);
+}
+window.addEventListener("resize", resize);
+window.addEventListener("mousemove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+window.addEventListener("mouseout", () => { mouse.x = null; mouse.y = null; });
+resize(); draw();
+</script>
+</body>
+</html>
