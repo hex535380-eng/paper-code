@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}CAPR Studio Dashboard{% endblock %}
+{% block page_title %}CAPR Studio Dashboard{% endblock %}
+{% block content %}
+<section class="hero-card">
+  <div class="hero-content">
+    <div class="hero-kicker">Reproduce · Generalize · Export</div>
+    <h2>Transparent CAPR analysis for energetic-materials screening</h2>
+    <p>This platform reproduces the three manuscript cases and supports user-defined datasets with hard constraints, two soft objectives, dense weight scanning, UPF / CPF / Pareto-layer benchmarking, CAPR comparison and publication-quality figure export.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="{{ url_for('custom') }}">Analyze a new dataset</a>
+      <a class="btn ghost" href="#cases">Run manuscript cases</a>
+    </div>
+  </div>
+  <div class="hero-visual">
+    <div class="node n1"></div><div class="node n2"></div><div class="node n3"></div>
+    <div class="curve c1"></div><div class="curve c2"></div>
+    <div class="metric-card"><b>CPF</b><span>frontier</span></div>
+    <div class="metric-card second"><b>CAPR</b><span>ranking</span></div>
+  </div>
+</section>
+
+<section id="cases" class="grid cards-grid">
+  {% for item in cases %}
+  {% set cfg = item.config %}
+  <article class="case-card">
+    <div class="card-topline">
+      <span>{{ cfg.id|upper }}</span>
+      <span>{{ cfg.figure_layout }}</span>
+    </div>
+    <h3>{{ cfg.title }}</h3>
+    <p>{{ cfg.description }}</p>
+    <div class="chips">
+      {% for con in cfg.constraints %}<span>{{ con.label }}</span>{% endfor %}
+    </div>
+    <div class="case-meta">
+      <div><small>Main</small><strong>{{ cfg.main_objective.label }}</strong></div>
+      <div><small>Aux</small><strong>{{ cfg.aux_objective.label }}</strong></div>
+      <div><small>Scan</small><strong>{{ cfg.n_scan }}</strong></div>
+    </div>
+    <a class="btn full" href="{{ url_for('case_page', case_id=cfg.id) }}">Open reproduction panel</a>
+  </article>
+  {% endfor %}
+  <article class="case-card custom-card">
+    <div class="card-topline"><span>CUSTOM</span><span>interactive</span></div>
+    <h3>New dataset CAPR analysis</h3>
+    <p>Upload any CSV, select constraints and objective directions, then generate general CPF-CAPR figures and tables.</p>
+    <div class="chips"><span>user-defined constraints</span><span>two soft objectives</span><span>publication figures</span></div>
+    <div class="case-meta">
+      <div><small>Mode</small><strong>General</strong></div>
+      <div><small>Input</small><strong>CSV</strong></div>
+      <div><small>Export</small><strong>ZIP</strong></div>
+    </div>
+    <a class="btn full primary" href="{{ url_for('custom') }}">Start custom analysis</a>
+  </article>
+</section>
+{% endblock %}

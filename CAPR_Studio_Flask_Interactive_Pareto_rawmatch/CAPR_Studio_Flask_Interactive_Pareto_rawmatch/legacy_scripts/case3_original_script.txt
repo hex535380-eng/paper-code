@@ -1,0 +1,3054 @@
+# -*- coding: utf-8 -*-
+"""
+Case 3 | Integrated 3-row publication figure
+============================================
+
+Rows:
+    Row 1:
+        BDE-Q CPF / CAPR / Raw-Q top-k comparison.
+
+    Row 2:
+        BDE-constrained Q-SAScore CPF-CAPR comparison,
+        CAPR representative preference-weight atlas,
+        and W_LOW sensitivity analysis.
+
+    Row 3:
+        Constrained Pareto layering,
+        CAPR preference-coded Pareto layers,
+        and preference-specific Top-5 CAPR ranking paths.
+
+Hard constraint:
+    BDE >= 120 kJ mol^-1
+
+Soft objectives:
+    Q: higher is better
+    SAScore: lower is better
+
+CAPR score:
+    S_i(w) = w*z_Q + (1-w)*z_SAS
+
+Main refinements:
+    1. Unified 3-row × 3-column layout.
+    2. Row 3 middle-panel inset moved to the lower-right and reduced in size.
+    3. Shared colorbar for Q tone in Row 1.
+    4. Shared colorbar for balanced-score background in Rows 2-3.
+    5. Improved row/column spacing to avoid label and legend collisions.
+"""
+
+import warnings
+warnings.filterwarnings("ignore")
+
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import matplotlib.font_manager as fm
+
+from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle, FancyArrowPatch
+from matplotlib import patheffects as pe
+from matplotlib.ticker import MaxNLocator, FormatStrFormatter
+from matplotlib.colors import LinearSegmentedColormap, Normalize
+
+from scipy.stats import gaussian_kde
+
+
+# ============================================================
+# 1. User settings
+# ============================================================
+
+POSSIBLE_CSV = [
+    Path("case3(3).csv"),
+    Path("case3.csv"),
+    Path("/mnt/data/case3(3).csv"),
+    Path("/mnt/data/case3.csv"),
+]
+
+CSV_PATH = None
+for p in POSSIBLE_CSV:
+    if p.exists():
+        CSV_PATH = p
+        break
+
+if CSV_PATH is None:
+    raise FileNotFoundError(
+        "Cannot find case3(3).csv or case3.csv in current folder or /mnt/data/."
+    )
+
+OUT_DIR = Path("Case3_integrated_3row_figure_with_shared_colorbars")
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+SAVE_FIGURES = True
+SAVE_TABLES = True
+EXPORT_ROW_FIGURES = True
+
+BDE_THRESHOLD = 120.0
+
+N_SCAN = 501
+DEFAULT_W_LOW = 0.33
+DEFAULT_W_HIGH = 0.67
+W_LOW_SWEEP = np.round(np.arange(0.25, 0.451, 0.01), 2)
+
+N_HIGHLIGHT_LAYERS = 5
+MAX_RANKED_PER_PREF = 5
+
+DPI = 900
+CM = 1 / 2.54
+
+FIG_WIDTH_CM = 17.0
+FIG_HEIGHT_CM = 17.6
+MAIN_FIGSIZE = (FIG_WIDTH_CM * CM, FIG_HEIGHT_CM * CM)
+
+ROW_FIGSIZE = (17.0 * CM, 5.55 * CM)
+
+SHOW_PANEL_LABELS = False
+PANEL_LABELS = list("abcdefghi")
+
+
+# ============================================================
+# 2. Unified publication style
+# ============================================================
+
+available_fonts = {f.name for f in fm.fontManager.ttflist}
+FONT_FAMILY = "Arial" if "Arial" in available_fonts else "DejaVu Sans"
+
+mpl.rcParams.update({
+    "font.family": FONT_FAMILY,
+
+    "font.size": 7.2,
+    "axes.labelsize": 8.2,
+    "axes.titlesize": 8.0,
+    "xtick.labelsize": 6.8,
+    "ytick.labelsize": 6.8,
+    "legend.fontsize": 5.9,
+
+    "axes.linewidth": 0.78,
+    "axes.edgecolor": "black",
+    "axes.labelcolor": "black",
+    "axes.titlecolor": "black",
+
+    "xtick.color": "black",
+    "ytick.color": "black",
+    "text.color": "black",
+
+    "xtick.direction": "in",
+    "ytick.direction": "in",
+    "xtick.top": False,
+    "ytick.right": False,
+
+    "figure.facecolor": "white",
+    "axes.facecolor": "white",
+    "savefig.facecolor": "white",
+
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+
+    "figure.dpi": 300,
+    "savefig.dpi": DPI,
+})
+
+
+# ============================================================
+# 3. Colors
+# ============================================================
+
+COL = {
+    "black": "#111111",
+
+    "grey0": "#FBFBF8",
+    "grey1": "#F2F3F3",
+    "grey2": "#DDE2E5",
+    "grey3": "#A3ABB2",
+    "grey4": "#66717C",
+    "grey5": "#2F3942",
+
+    "blue": "#0072B2",
+    "blue_dark": "#00517F",
+    "blue_light": "#A5BEDB",
+    "blue_pale": "#E8F3F8",
+
+    "green": "#009E73",
+    "green_dark": "#006B4F",
+    "green_light": "#A8CFB7",
+    "green_pale": "#E7F5F0",
+
+    "orange": "#D55E00",
+    "orange_dark": "#9B4300",
+    "orange_light": "#E8BE86",
+    "orange_pale": "#F8EDE6",
+
+    "gold": "#D5A11E",
+    "red": "#B24745",
+    "purple": "#7A4AA0",
+}
+
+PANEL1_FRONT_COLOR = "#3E5261"
+PANEL1_FRONT_DARK = "#1F2C35"
+
+CLASS_ORDER = ["SAS_preferred", "balance", "Q_preferred"]
+
+CLASS_LABELS = {
+    "SAS_preferred": "SAS preferred",
+    "balance": "Balanced",
+    "Q_preferred": "Q preferred",
+}
+
+CLASS_SHORT = {
+    "SAS_preferred": "SAS",
+    "balance": "Balance",
+    "Q_preferred": "Q",
+}
+
+CLASS_COLORS = {
+    "SAS_preferred": COL["blue"],
+    "balance": COL["green"],
+    "Q_preferred": COL["orange"],
+}
+
+CLASS_DARK = {
+    "SAS_preferred": COL["blue_dark"],
+    "balance": COL["green_dark"],
+    "Q_preferred": COL["orange_dark"],
+}
+
+CLASS_PALE = {
+    "SAS_preferred": COL["blue_pale"],
+    "balance": COL["green_pale"],
+    "Q_preferred": COL["orange_pale"],
+}
+
+CLASS_Y = {
+    "SAS_preferred": 2.0,
+    "balance": 1.0,
+    "Q_preferred": 0.0,
+}
+
+FITNESS_CMAP = LinearSegmentedColormap.from_list(
+    "balanced_soft_objective_background",
+    [
+        "#FAFAFA",
+        "#EAF2F3",
+        "#D8E8E7",
+        "#CFE5D7",
+        "#F3E9C9",
+        "#F2C496",
+        "#DD7F4F",
+    ],
+    N=256
+)
+
+CMAP_Q = LinearSegmentedColormap.from_list(
+    "q_intensity",
+    ["#FBFBF8", "#FAF0E2", "#F2C58D", "#D55E00"],
+    N=256
+)
+
+
+# ============================================================
+# 4. General helpers
+# ============================================================
+
+def save_multi_format(fig, name, out_dir=OUT_DIR, dpi=DPI, tight=False):
+    for ext in ["png", "pdf", "svg", "tiff"]:
+        if tight:
+            fig.savefig(
+                out_dir / f"{name}.{ext}",
+                dpi=dpi,
+                bbox_inches="tight",
+                pad_inches=0.025
+            )
+        else:
+            fig.savefig(
+                out_dir / f"{name}.{ext}",
+                dpi=dpi
+            )
+
+
+def boxed_axis(ax, x_ticks=3, y_ticks=3, grid=False):
+    for sp in ax.spines.values():
+        sp.set_visible(True)
+        sp.set_linewidth(0.78)
+        sp.set_color("black")
+
+    ax.tick_params(
+        axis="both",
+        which="both",
+        direction="in",
+        length=2.8,
+        width=0.72,
+        top=False,
+        right=False,
+        colors="black",
+        labelcolor="black",
+        pad=1.5
+    )
+
+    if x_ticks is not None:
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=x_ticks))
+    if y_ticks is not None:
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=y_ticks))
+
+    if grid:
+        ax.grid(True, ls="--", lw=0.30, alpha=0.14, zorder=0)
+    else:
+        ax.grid(False)
+
+
+def panel_label(ax, label):
+    if not SHOW_PANEL_LABELS:
+        return
+
+    ax.text(
+        -0.14, 1.055, label,
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=9.6,
+        fontweight="bold",
+        color="black"
+    )
+
+
+def nice_pad_lim(x, pad=0.07):
+    x = np.asarray(x, dtype=float)
+    x = x[np.isfinite(x)]
+
+    if len(x) == 0:
+        return 0, 1
+
+    lo, hi = np.nanmin(x), np.nanmax(x)
+
+    if hi <= lo:
+        return lo - 1, hi + 1
+
+    d = hi - lo
+    return lo - pad * d, hi + pad * d
+
+
+def robust_bounds(x, q_low=0.05, q_high=0.95):
+    x = np.asarray(x, dtype=float)
+    x = x[np.isfinite(x)]
+
+    if len(x) == 0:
+        return 0.0, 1.0
+
+    lo = np.nanquantile(x, q_low)
+    hi = np.nanquantile(x, q_high)
+
+    if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
+        lo, hi = np.nanmin(x), np.nanmax(x)
+
+    if hi <= lo:
+        hi = lo + 1.0
+
+    return float(lo), float(hi)
+
+
+def norm_with_bounds(x, lo, hi, higher_is_better=True):
+    x = np.asarray(x, dtype=float)
+
+    if hi <= lo:
+        return np.zeros_like(x, dtype=float)
+
+    if higher_is_better:
+        z = (x - lo) / (hi - lo)
+    else:
+        z = (hi - x) / (hi - lo)
+
+    return np.clip(z, 0, 1)
+
+
+def robust_norm_max(x, q_low=0.05, q_high=0.95):
+    lo, hi = robust_bounds(x, q_low, q_high)
+    return norm_with_bounds(x, lo, hi, higher_is_better=True)
+
+
+def robust_norm_min(x, q_low=0.05, q_high=0.95):
+    lo, hi = robust_bounds(x, q_low, q_high)
+    return norm_with_bounds(x, lo, hi, higher_is_better=False)
+
+
+def norm01(x, higher_is_better=True):
+    x = np.asarray(x, dtype=float)
+    valid = x[np.isfinite(x)]
+
+    if len(valid) == 0:
+        return np.zeros_like(x, dtype=float)
+
+    lo, hi = np.nanmin(valid), np.nanmax(valid)
+
+    if hi <= lo:
+        return np.zeros_like(x, dtype=float)
+
+    z = (x - lo) / (hi - lo)
+
+    if higher_is_better:
+        return z
+
+    return 1 - z
+
+
+def jaccard_index(a, b):
+    a = set(a)
+    b = set(b)
+    union = a | b
+
+    if not union:
+        return 0.0
+
+    return len(a & b) / len(union)
+
+
+# ============================================================
+# 5. Data loading
+# ============================================================
+
+def load_case3_data(path):
+    df = pd.read_csv(path)
+
+    drop_cols = [c for c in df.columns if str(c).startswith("Unnamed")]
+    df = df.drop(columns=drop_cols, errors="ignore").copy()
+
+    rename = {}
+    for c in df.columns:
+        lc = str(c).lower().strip()
+
+        if lc in ["q", "heat_of_explosion", "energy", "qv"]:
+            rename[c] = "Q"
+        elif lc in ["bde", "bond_dissociation_energy"]:
+            rename[c] = "BDE"
+        elif lc in ["sa_score", "sas", "synthetic_accessibility", "sascore"]:
+            rename[c] = "SAScore"
+        elif lc == "smiles":
+            rename[c] = "SMILES"
+        elif lc == "name":
+            rename[c] = "NAME"
+        elif lc == "index":
+            rename[c] = "index"
+        elif lc == "reference":
+            rename[c] = "Reference"
+
+    df = df.rename(columns=rename).copy()
+
+    required = ["Q", "BDE", "SAScore", "SMILES"]
+    missing = [c for c in required if c not in df.columns]
+
+    if missing:
+        raise ValueError(
+            f"Missing required columns: {missing}\nCurrent columns: {df.columns.tolist()}"
+        )
+
+    for c in ["Q", "BDE", "SAScore"]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+
+    df = df.dropna(subset=["Q", "BDE", "SAScore", "SMILES"]).reset_index(drop=True)
+
+    if "NAME" not in df.columns:
+        if "index" in df.columns:
+            df["NAME"] = [
+                f"M{int(i):03d}" if pd.notna(i) else f"M{k+1:03d}"
+                for k, i in enumerate(df["index"])
+            ]
+        else:
+            df["NAME"] = [f"M{k+1:03d}" for k in range(len(df))]
+
+    df["NAME"] = df["NAME"].astype(str)
+    df["SMILES"] = df["SMILES"].astype(str)
+    df["uid"] = np.arange(len(df), dtype=int)
+
+    return df
+
+
+# ============================================================
+# 6. Pareto and CAPR core
+# ============================================================
+
+def pareto_mask_maxmax(df, x_col="BDE", y_col="Q", eps=1e-12):
+    tmp = df[[x_col, y_col]].copy()
+    tmp["_pos"] = np.arange(len(tmp))
+
+    tmp = tmp.sort_values(
+        [x_col, y_col],
+        ascending=[False, False],
+        kind="mergesort"
+    )
+
+    keep_sorted = np.zeros(len(tmp), dtype=bool)
+    best_y = -np.inf
+
+    for k, (_, row) in enumerate(tmp.iterrows()):
+        y = float(row[y_col])
+        if y > best_y + eps:
+            keep_sorted[k] = True
+            best_y = y
+
+    out = np.zeros(len(df), dtype=bool)
+    out[tmp.loc[keep_sorted, "_pos"].astype(int).values] = True
+
+    return out
+
+
+def pareto_mask_min_sas_max_q(df, x_col="SAScore", y_col="Q", eps=1e-12):
+    tmp = df[[x_col, y_col]].copy()
+    tmp["__pos__"] = np.arange(len(tmp))
+
+    tmp = tmp.sort_values(
+        [x_col, y_col],
+        ascending=[True, False],
+        kind="mergesort"
+    )
+
+    keep_sorted = np.zeros(len(tmp), dtype=bool)
+    best_y = -np.inf
+
+    for k, (_, row) in enumerate(tmp.iterrows()):
+        y = float(row[y_col])
+        if y > best_y + eps:
+            keep_sorted[k] = True
+            best_y = y
+
+    out = np.zeros(len(df), dtype=bool)
+    out[tmp.loc[keep_sorted, "__pos__"].astype(int).values] = True
+
+    return out
+
+
+def assign_pareto_layers(df, x_col="SAScore", y_col="Q"):
+    data = df.copy().reset_index(drop=True)
+    data["__row_id__"] = np.arange(len(data), dtype=int)
+    data["pareto_layer"] = np.nan
+
+    remaining_ids = data["__row_id__"].to_numpy()
+    layer = 1
+
+    while len(remaining_ids) > 0:
+        rem = data.loc[data["__row_id__"].isin(remaining_ids)].copy()
+        rem = rem.sort_values("__row_id__").reset_index(drop=True)
+
+        mask = pareto_mask_min_sas_max_q(rem, x_col=x_col, y_col=y_col)
+        front_ids = rem.loc[mask, "__row_id__"].to_numpy(dtype=int)
+
+        if len(front_ids) == 0:
+            raise RuntimeError("Pareto layering failed: empty front detected.")
+
+        data.loc[data["__row_id__"].isin(front_ids), "pareto_layer"] = layer
+
+        remaining_ids = np.setdiff1d(remaining_ids, front_ids)
+        layer += 1
+
+        if layer > len(data) + 1:
+            raise RuntimeError("Pareto layering failed to converge.")
+
+    data["pareto_layer"] = data["pareto_layer"].astype(int)
+
+    return data.drop(columns=["__row_id__"])
+
+
+def rank_desc_with_tiebreak(feasible, score):
+    score = np.asarray(score, dtype=float)
+
+    order = np.lexsort((
+        feasible["SAScore"].to_numpy(),
+        -feasible["Q"].to_numpy(),
+        -score
+    ))
+
+    ranks = np.empty(len(feasible), dtype=int)
+    ranks[order] = np.arange(1, len(feasible) + 1)
+
+    return ranks, order
+
+
+def largest_contiguous_segment(values, step):
+    values = np.asarray(values, dtype=float)
+
+    if len(values) == 0:
+        return np.nan, np.nan, 0
+
+    if len(values) == 1:
+        return values[0], values[0], 1
+
+    best_a, best_b, best_len = values[0], values[0], 1
+    cur_a, cur_b, cur_len = values[0], values[0], 1
+
+    for prev, cur in zip(values[:-1], values[1:]):
+        if abs(cur - prev - step) <= step * 1.5:
+            cur_b = cur
+            cur_len += 1
+        else:
+            if cur_len > best_len:
+                best_a, best_b, best_len = cur_a, cur_b, cur_len
+
+            cur_a, cur_b, cur_len = cur, cur, 1
+
+    if cur_len > best_len:
+        best_a, best_b, best_len = cur_a, cur_b, cur_len
+
+    return best_a, best_b, best_len
+
+
+def classify_capr_preference(w, w_low=DEFAULT_W_LOW, w_high=DEFAULT_W_HIGH):
+    if w <= w_low:
+        return "SAS_preferred"
+    if w >= w_high:
+        return "Q_preferred"
+    return "balance"
+
+
+def compute_capr_candidate_weights_and_scores(feasible_layered):
+    data = feasible_layered.copy().reset_index(drop=True)
+
+    top_k = max(1, int((data["pareto_layer"] == 1).sum()))
+
+    data["CPF"] = data["pareto_layer"] == 1
+
+    data["z_Q"] = robust_norm_max(data["Q"])
+    data["z_SAS"] = robust_norm_min(data["SAScore"])
+    data["z_BDE"] = robust_norm_max(data["BDE"])
+
+    data["u_Q"] = norm01(data["Q"], higher_is_better=True)
+    data["u_SAScore"] = norm01(data["SAScore"], higher_is_better=False)
+    data["u_BDE"] = norm01(data["BDE"], higher_is_better=True)
+
+    weights = np.linspace(0, 1, N_SCAN)
+    step = weights[1] - weights[0] if len(weights) > 1 else 1.0
+
+    score_matrix = (
+        weights.reshape(1, -1) * data["z_Q"].to_numpy().reshape(-1, 1)
+        + (1 - weights.reshape(1, -1)) * data["z_SAS"].to_numpy().reshape(-1, 1)
+    )
+
+    rank_matrix = np.zeros_like(score_matrix, dtype=int)
+
+    for j in range(N_SCAN):
+        ranks, _ = rank_desc_with_tiebreak(data, score_matrix[:, j])
+        rank_matrix[:, j] = ranks
+
+    top_mask = rank_matrix <= top_k
+
+    starts, ends, lens = [], [], []
+    rep_weights, best_weights, best_ranks = [], [], []
+
+    for i in range(len(data)):
+        active_w = weights[top_mask[i]]
+
+        if len(active_w) == 0:
+            bw = weights[int(np.argmin(rank_matrix[i]))]
+            a, b, n, rep_w = np.nan, np.nan, 0, bw
+        else:
+            a, b, n = largest_contiguous_segment(active_w, step)
+            rep_w = (a + b) / 2
+            bw = weights[int(np.argmin(rank_matrix[i]))]
+
+        starts.append(a)
+        ends.append(b)
+        lens.append(n)
+        rep_weights.append(rep_w)
+        best_weights.append(bw)
+        best_ranks.append(int(rank_matrix[i].min()))
+
+    data["dominant_interval_start"] = starts
+    data["dominant_interval_end"] = ends
+    data["dominant_interval_len"] = lens
+    data["representative_weight"] = rep_weights
+    data["best_weight"] = best_weights
+    data["best_rank"] = best_ranks
+    data["dominant_interval_width"] = (
+        data["dominant_interval_end"] - data["dominant_interval_start"]
+    )
+
+    data["capr_label"] = data["representative_weight"].apply(
+        classify_capr_preference
+    )
+    data["capr_preference"] = data["capr_label"]
+    data["capr_preference_label"] = data["capr_label"].map(CLASS_LABELS)
+
+    default_class_w = {
+        "SAS_preferred": 0.20,
+        "balance": 0.50,
+        "Q_preferred": 0.80,
+    }
+
+    class_rep_w = {}
+    for lab in CLASS_ORDER:
+        sub = data.loc[data["capr_label"] == lab]
+
+        if len(sub):
+            class_rep_w[lab] = float(np.nanmedian(sub["representative_weight"]))
+        else:
+            class_rep_w[lab] = default_class_w[lab]
+
+    data["class_rep_weight"] = data["capr_label"].map(class_rep_w)
+
+    data["capr_score"] = (
+        data["class_rep_weight"] * data["z_Q"]
+        + (1 - data["class_rep_weight"]) * data["z_SAS"]
+    )
+
+    data["u_capr_score"] = norm01(data["capr_score"], higher_is_better=True)
+
+    capr_top = data.sort_values(
+        ["capr_score", "Q", "SAScore"],
+        ascending=[False, False, True]
+    ).head(top_k).copy()
+
+    data["CAPR_topk"] = data["uid"].isin(capr_top["uid"])
+    capr_top = data.loc[data["CAPR_topk"]].copy()
+
+    data["pref_rank_in_layers"] = np.nan
+    shown_mask = data["pareto_layer"] <= N_HIGHLIGHT_LAYERS
+
+    for pref in CLASS_ORDER:
+        idx = data.loc[
+            shown_mask & (data["capr_label"] == pref)
+        ].sort_values(
+            ["capr_score", "Q", "SAScore"],
+            ascending=[False, False, True]
+        ).index
+
+        if len(idx):
+            data.loc[idx, "pref_rank_in_layers"] = np.arange(1, len(idx) + 1)
+
+    data["pref_rank_in_layers"] = data["pref_rank_in_layers"].astype("Int64")
+
+    return data, capr_top, top_k, weights, rank_matrix, top_mask, class_rep_w
+
+
+# ============================================================
+# 7. Sensitivity analysis
+# ============================================================
+
+def classify_by_thresholds(rep_weight, w_low, w_high):
+    if rep_weight <= w_low:
+        return "SAS_preferred"
+    if rep_weight >= w_high:
+        return "Q_preferred"
+    return "balance"
+
+
+def perform_sensitivity_sweep(feasible_df, w_low_values):
+    rows = []
+
+    for w_low in w_low_values:
+        w_high = round(1.0 - float(w_low), 2)
+
+        tmp = feasible_df.copy()
+        tmp["sensitivity_label"] = tmp["representative_weight"].apply(
+            lambda x: classify_by_thresholds(x, w_low, w_high)
+        )
+
+        for lab in CLASS_ORDER:
+            sub = tmp.loc[
+                tmp["sensitivity_label"] == lab,
+                "representative_weight"
+            ].dropna().to_numpy()
+
+            if len(sub) == 0:
+                row = {
+                    "W_LOW": w_low,
+                    "W_HIGH": w_high,
+                    "class": lab,
+                    "n": 0,
+                    "median": np.nan,
+                    "q25": np.nan,
+                    "q75": np.nan,
+                    "q10": np.nan,
+                    "q90": np.nan,
+                    "mean": np.nan,
+                    "std": np.nan,
+                }
+            else:
+                row = {
+                    "W_LOW": w_low,
+                    "W_HIGH": w_high,
+                    "class": lab,
+                    "n": int(len(sub)),
+                    "median": float(np.nanmedian(sub)),
+                    "q25": float(np.nanquantile(sub, 0.25)),
+                    "q75": float(np.nanquantile(sub, 0.75)),
+                    "q10": float(np.nanquantile(sub, 0.10)),
+                    "q90": float(np.nanquantile(sub, 0.90)),
+                    "mean": float(np.nanmean(sub)),
+                    "std": float(np.nanstd(sub)),
+                }
+
+            rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+def regime_consistency_score(values, cls, low=DEFAULT_W_LOW, high=DEFAULT_W_HIGH):
+    v = np.asarray(values, dtype=float)
+    v = v[np.isfinite(v)]
+
+    if len(v) == 0:
+        return np.nan
+
+    if cls == "SAS_preferred":
+        ok = v <= low
+    elif cls == "balance":
+        ok = (v >= low) & (v <= high)
+    else:
+        ok = v >= high
+
+    return float(np.mean(ok))
+
+
+def classify_sensitivity(delta):
+    if not np.isfinite(delta):
+        return "NA"
+    if delta <= 0.03:
+        return "Insensitive"
+    if delta <= 0.06:
+        return "Mild"
+    return "Sensitive"
+
+
+def summarize_sensitivity(sens_df):
+    default_rows = sens_df.loc[np.isclose(sens_df["W_LOW"], DEFAULT_W_LOW)].copy()
+    summary_rows = []
+
+    for lab in CLASS_ORDER:
+        sub = sens_df.loc[sens_df["class"] == lab].copy()
+        med = sub["median"].to_numpy(dtype=float)
+
+        valid_mask = np.isfinite(med)
+        valid_n = int(np.sum(valid_mask))
+        total_n = len(sub)
+
+        if valid_n > 0:
+            delta = float(np.nanmax(med[valid_mask]) - np.nanmin(med[valid_mask]))
+            stable_score = float(max(0.0, 1.0 - delta))
+
+            default_val = float(
+                default_rows.loc[default_rows["class"] == lab, "median"].iloc[0]
+            )
+
+            reg_consistency = regime_consistency_score(med, lab)
+            min_v = float(np.nanmin(med[valid_mask]))
+            max_v = float(np.nanmax(med[valid_mask]))
+        else:
+            delta = np.nan
+            stable_score = np.nan
+            default_val = np.nan
+            reg_consistency = np.nan
+            min_v = np.nan
+            max_v = np.nan
+
+        summary_rows.append({
+            "class": lab,
+            "default_w": default_val,
+            "delta_w": delta,
+            "stability_score": stable_score,
+            "valid_n": valid_n,
+            "total_n": total_n,
+            "valid_ratio": valid_n / total_n if total_n > 0 else np.nan,
+            "regime_consistency": reg_consistency,
+            "min_w": min_v,
+            "max_w": max_v,
+            "sens_label": classify_sensitivity(delta),
+        })
+
+    return default_rows, pd.DataFrame(summary_rows)
+
+
+# ============================================================
+# 8. Run analysis
+# ============================================================
+
+df_all = load_case3_data(CSV_PATH)
+
+df_all["BDE_pass"] = df_all["BDE"] >= BDE_THRESHOLD
+feasible_base = df_all.loc[df_all["BDE_pass"]].copy().reset_index(drop=True)
+
+if feasible_base.empty:
+    raise ValueError(f"No samples satisfy BDE >= {BDE_THRESHOLD} kJ mol^-1.")
+
+# Row 1: BDE-Q CPF and raw Q ranking
+feasible_bdeq = feasible_base.copy()
+feasible_bdeq["CPF_BDEQ"] = pareto_mask_maxmax(
+    feasible_bdeq,
+    x_col="BDE",
+    y_col="Q"
+)
+
+cpf_bdeq_df = feasible_bdeq.loc[feasible_bdeq["CPF_BDEQ"]].copy().sort_values("BDE")
+K_BDEQ = int(feasible_bdeq["CPF_BDEQ"].sum())
+
+capr_qrank_df = feasible_bdeq.sort_values(
+    ["Q", "BDE", "SAScore"],
+    ascending=[False, False, True]
+).head(K_BDEQ).copy()
+
+raw_qtop_df = df_all.sort_values(
+    ["Q", "BDE", "SAScore"],
+    ascending=[False, False, True]
+).head(K_BDEQ).copy()
+
+cpf_bdeq_set = set(cpf_bdeq_df["uid"].astype(int))
+capr_qrank_set = set(capr_qrank_df["uid"].astype(int))
+rawq_set = set(raw_qtop_df["uid"].astype(int))
+
+overlap_bdeq_set = cpf_bdeq_set & capr_qrank_set
+overlap_bdeq_df = feasible_bdeq.loc[
+    feasible_bdeq["uid"].isin(overlap_bdeq_set)
+].copy()
+
+jacc_bdeq = jaccard_index(cpf_bdeq_set, capr_qrank_set)
+
+# Row 2 and Row 3: SAS-Q CPF, CAPR preference, Pareto layering
+feasible_layered = assign_pareto_layers(
+    feasible_base,
+    x_col="SAScore",
+    y_col="Q"
+)
+
+(
+    feasible_capr,
+    capr_top_df,
+    EFFECTIVE_TOP_K,
+    weights,
+    rank_matrix,
+    top_mask,
+    class_rep_w
+) = compute_capr_candidate_weights_and_scores(feasible_layered)
+
+cpf_sasq_set = set(feasible_capr.loc[feasible_capr["CPF"], "uid"].astype(int))
+capr_top_set = set(capr_top_df["uid"].astype(int))
+overlap_sasq_set = cpf_sasq_set & capr_top_set
+cpf_only_set = cpf_sasq_set - capr_top_set
+capr_only_set = capr_top_set - cpf_sasq_set
+jacc_sasq = jaccard_index(cpf_sasq_set, capr_top_set)
+
+sens_df = perform_sensitivity_sweep(feasible_capr, W_LOW_SWEEP)
+default_rows, summary_df = summarize_sensitivity(sens_df)
+
+n_layers = int(feasible_capr["pareto_layer"].max())
+front1_n = int((feasible_capr["pareto_layer"] == 1).sum())
+highlight_n = int((feasible_capr["pareto_layer"] <= N_HIGHLIGHT_LAYERS).sum())
+highlight_fraction = highlight_n / len(feasible_capr) * 100
+
+# Limits
+X_LIM_BDEQ = nice_pad_lim(df_all["BDE"], pad=0.06)
+Y_LIM_BDEQ = nice_pad_lim(df_all["Q"], pad=0.07)
+
+X_LIM_SASQ = nice_pad_lim(feasible_capr["SAScore"], pad=0.08)
+Y_LIM_SASQ = nice_pad_lim(feasible_capr["Q"], pad=0.08)
+X_LIM_SASQ = (max(0, X_LIM_SASQ[0]), X_LIM_SASQ[1])
+Y_LIM_SASQ = (max(0, Y_LIM_SASQ[0]), Y_LIM_SASQ[1])
+
+Q_LO, Q_HI = robust_bounds(feasible_capr["Q"])
+SAS_LO, SAS_HI = robust_bounds(feasible_capr["SAScore"])
+
+GLOBAL_Q_NORM = Normalize(
+    vmin=feasible_bdeq["Q"].quantile(0.05),
+    vmax=feasible_bdeq["Q"].quantile(0.98)
+)
+
+BALANCED_SCORE_NORM = Normalize(vmin=0.0, vmax=1.0)
+
+# Row 3 zoom limits
+ranked_traj = {}
+for pref in CLASS_ORDER:
+    ranked_traj[pref] = feasible_capr.loc[
+        (feasible_capr["pareto_layer"] <= N_HIGHLIGHT_LAYERS)
+        & (feasible_capr["capr_label"] == pref)
+        & feasible_capr["pref_rank_in_layers"].notna()
+    ].sort_values(
+        ["pref_rank_in_layers"]
+    ).head(MAX_RANKED_PER_PREF).copy()
+
+shown_layers_df = feasible_capr.loc[
+    feasible_capr["pareto_layer"] <= N_HIGHLIGHT_LAYERS
+].copy()
+
+top5_df_list = [ranked_traj[p] for p in CLASS_ORDER if len(ranked_traj[p]) > 0]
+
+if len(top5_df_list):
+    top5_all = pd.concat(top5_df_list, axis=0)
+else:
+    top5_all = shown_layers_df.copy()
+
+zoom_ref = pd.concat([shown_layers_df, top5_all], axis=0).drop_duplicates("uid")
+
+x_lo, x_hi = nice_pad_lim(zoom_ref["SAScore"], pad=0.10)
+y_lo, y_hi = nice_pad_lim(zoom_ref["Q"], pad=0.12)
+
+q05 = np.nanquantile(zoom_ref["Q"], 0.05)
+y_lo = max(y_lo, q05 - 0.10 * (y_hi - y_lo))
+
+X_LIM_ZOOM = (max(0, x_lo), x_hi)
+Y_LIM_ZOOM = (max(0, y_lo), y_hi)
+
+if SAVE_TABLES:
+    df_all.to_csv(OUT_DIR / "case3_all_candidates_with_BDE_pass.csv", index=False)
+    feasible_bdeq.to_csv(OUT_DIR / "case3_feasible_BDEQ_CPF.csv", index=False)
+    cpf_bdeq_df.to_csv(OUT_DIR / "case3_BDEQ_CPF.csv", index=False)
+    capr_qrank_df.to_csv(OUT_DIR / "case3_BDEQ_CAPR_Qrank_topk.csv", index=False)
+    raw_qtop_df.to_csv(OUT_DIR / "case3_raw_Q_topk.csv", index=False)
+
+    feasible_capr.to_csv(
+        OUT_DIR / "case3_feasible_SASQ_layers_CAPR_preferences_scores.csv",
+        index=False
+    )
+    capr_top_df.to_csv(OUT_DIR / "case3_SASQ_CAPR_topk.csv", index=False)
+    sens_df.to_csv(OUT_DIR / "case3_CAPR_weight_sensitivity_long.csv", index=False)
+    summary_df.to_csv(OUT_DIR / "case3_CAPR_weight_sensitivity_summary.csv", index=False)
+
+print("================ Integrated diagnostics ================")
+print(f"Input file: {CSV_PATH}")
+print(f"Valid samples: {len(df_all)}")
+print(f"BDE-feasible samples: {len(feasible_base)} ({len(feasible_base) / len(df_all) * 100:.2f}%)")
+print(f"Hard constraint: BDE >= {BDE_THRESHOLD:.0f} kJ mol^-1")
+print(f"Row 1 BDE-Q CPF size: {K_BDEQ}")
+print(f"Row 1 BDE-Q CPF-CAPR overlap: {len(overlap_bdeq_set)} | Jaccard={jacc_bdeq:.3f}")
+print(f"Row 2/3 SAS-Q CPF size: {front1_n}")
+print(f"Row 2/3 CAPR top-k: {EFFECTIVE_TOP_K}")
+print(f"SAS-Q CPF-only / overlap / CAPR-only: {len(cpf_only_set)} / {len(overlap_sasq_set)} / {len(capr_only_set)}")
+print(f"SAS-Q CPF-CAPR Jaccard: {jacc_sasq:.3f}")
+print(f"Total Pareto layers: {n_layers}")
+print(f"Top {N_HIGHLIGHT_LAYERS} layers: {highlight_n} ({highlight_fraction:.1f}%)")
+print("Class representative weights:", {k: round(v, 3) for k, v in class_rep_w.items()})
+print("=======================================================")
+
+
+# ============================================================
+# 9. Common drawing helpers
+# ============================================================
+
+def draw_objective_background(ax, x_lim, y_lim, alpha=0.55, density_alpha=0.22):
+    xx = np.linspace(x_lim[0], x_lim[1], 260)
+    yy = np.linspace(y_lim[0], y_lim[1], 260)
+    X, Y = np.meshgrid(xx, yy)
+
+    Z_Q = norm_with_bounds(Y, Q_LO, Q_HI, higher_is_better=True)
+    Z_SAS = norm_with_bounds(X, SAS_LO, SAS_HI, higher_is_better=False)
+    Z_fit = 0.5 * Z_Q + 0.5 * Z_SAS
+
+    contour = ax.contourf(
+        X,
+        Y,
+        Z_fit,
+        levels=np.linspace(0, 1, 13),
+        cmap=FITNESS_CMAP,
+        alpha=alpha,
+        zorder=-30,
+        antialiased=True
+    )
+
+    x = feasible_capr["SAScore"].to_numpy(dtype=float)
+    y = feasible_capr["Q"].to_numpy(dtype=float)
+    mask = np.isfinite(x) & np.isfinite(y)
+
+    if np.sum(mask) >= 5:
+        try:
+            values = np.vstack([x[mask], y[mask]])
+            kde = gaussian_kde(values)
+            positions = np.vstack([X.ravel(), Y.ravel()])
+            Z_den = np.reshape(kde(positions).T, X.shape)
+
+            if np.nanmax(Z_den) > 0:
+                Z_den = Z_den / np.nanmax(Z_den)
+                ax.contour(
+                    X,
+                    Y,
+                    Z_den,
+                    levels=np.linspace(0.15, 0.95, 7),
+                    colors=COL["grey4"],
+                    linewidths=0.30,
+                    alpha=density_alpha,
+                    zorder=-10
+                )
+        except Exception:
+            pass
+
+    return contour
+
+
+def density_ridge_1d(values, grid, y0, scale=0.30):
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+
+    if len(values) >= 3 and np.nanstd(values) > 1e-8:
+        try:
+            kde = gaussian_kde(values)
+            d = kde(grid)
+
+            if np.nanmax(d) > 0:
+                d = d / np.nanmax(d)
+            else:
+                d = np.zeros_like(grid)
+        except Exception:
+            d = np.zeros_like(grid)
+
+    elif len(values) > 0:
+        d = np.zeros_like(grid)
+        for v in values:
+            d += np.exp(-0.5 * ((grid - v) / 0.028) ** 2)
+
+        if np.nanmax(d) > 0:
+            d = d / np.nanmax(d)
+    else:
+        d = np.zeros_like(grid)
+
+    upper = y0 + d * scale
+    lower = y0 - d * scale * 0.06
+
+    return grid, lower, upper, d
+
+
+def add_arrow_between(ax, x1, y1, x2, y2, color, rad=0.08, lw=1.20, alpha=0.92, zorder=32):
+    arrow = FancyArrowPatch(
+        (x1, y1),
+        (x2, y2),
+        arrowstyle="-|>",
+        mutation_scale=9,
+        linewidth=lw,
+        color=color,
+        alpha=alpha,
+        connectionstyle=f"arc3,rad={rad}",
+        shrinkA=8,
+        shrinkB=8,
+        zorder=zorder,
+    )
+
+    arrow.set_path_effects([
+        pe.Stroke(linewidth=lw + 1.6, foreground="white", alpha=0.95),
+        pe.Normal()
+    ])
+
+    ax.add_patch(arrow)
+
+
+# ============================================================
+# 10. Row 1 panels
+# ============================================================
+
+method_order_r1 = ["Raw Q top-k", "BDE-Q CPF", "CAPR top-k"]
+
+method_data_r1 = {
+    "Raw Q top-k": raw_qtop_df.copy(),
+    "BDE-Q CPF": cpf_bdeq_df.copy(),
+    "CAPR top-k": capr_qrank_df.copy(),
+}
+
+method_colors_r1 = {
+    "Raw Q top-k": COL["blue"],
+    "BDE-Q CPF": COL["black"],
+    "CAPR top-k": COL["orange"],
+}
+
+
+def draw_row1_panel1(ax):
+    xlim = X_LIM_BDEQ
+    ylim = Y_LIM_BDEQ
+
+    ax.axvspan(
+        BDE_THRESHOLD,
+        xlim[1],
+        color=COL["blue_pale"],
+        alpha=0.42,
+        zorder=0
+    )
+
+    ax.scatter(
+        df_all["BDE"],
+        df_all["Q"],
+        s=5.4,
+        color=COL["grey2"],
+        alpha=0.22,
+        edgecolor="none",
+        zorder=1
+    )
+
+    ax.scatter(
+        feasible_bdeq["BDE"],
+        feasible_bdeq["Q"],
+        s=7.2,
+        color=COL["blue_light"],
+        alpha=0.42,
+        edgecolor="white",
+        linewidth=0.04,
+        zorder=2
+    )
+
+    ax.plot(
+        cpf_bdeq_df["BDE"],
+        cpf_bdeq_df["Q"],
+        color=COL["black"],
+        lw=1.08,
+        zorder=6,
+        path_effects=[
+            pe.Stroke(linewidth=1.65, foreground="white"),
+            pe.Normal()
+        ]
+    )
+
+    ax.scatter(
+        cpf_bdeq_df["BDE"],
+        cpf_bdeq_df["Q"],
+        s=15.5,
+        color=COL["black"],
+        edgecolor="white",
+        linewidth=0.14,
+        zorder=7
+    )
+
+    ax.scatter(
+        capr_qrank_df["BDE"],
+        capr_qrank_df["Q"],
+        s=39,
+        facecolor="none",
+        edgecolor=COL["black"],
+        linewidth=0.50,
+        zorder=8
+    )
+
+    ax.scatter(
+        capr_qrank_df["BDE"],
+        capr_qrank_df["Q"],
+        s=16.0,
+        color=COL["orange"],
+        edgecolor="white",
+        linewidth=0.12,
+        zorder=9
+    )
+
+    if len(overlap_bdeq_df):
+        ax.scatter(
+            overlap_bdeq_df["BDE"],
+            overlap_bdeq_df["Q"],
+            marker="*",
+            s=48,
+            color=COL["gold"],
+            edgecolor=COL["black"],
+            linewidth=0.20,
+            zorder=10
+        )
+
+    ax.axvline(
+        BDE_THRESHOLD,
+        color=COL["black"],
+        lw=0.76,
+        ls="--",
+        zorder=5
+    )
+
+    ax.text(
+        BDE_THRESHOLD + 7,
+        ylim[1] - 0.055 * (ylim[1] - ylim[0]),
+        r"$BDE=120$",
+        ha="left",
+        va="top",
+        fontsize=6.2,
+        fontweight="bold"
+    )
+
+    ax.text(
+        0.965,
+        0.965,
+        f"CPF={K_BDEQ}\nCAPR={K_BDEQ}\nOvl={len(overlap_bdeq_set)}, J={jacc_bdeq:.2f}",
+        transform=ax.transAxes,
+        ha="right",
+        va="top",
+        fontsize=5.4,
+        linespacing=1.02,
+        bbox=dict(
+            boxstyle="round,pad=0.11,rounding_size=0.018",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.36,
+            alpha=0.96
+        ),
+        zorder=20
+    )
+
+    ax.set_xlabel(r"BDE (kJ mol$^{-1}$)", labelpad=1.0)
+    ax.set_ylabel("Q", labelpad=1.0)
+
+    ax.set_xlim(xlim)
+    ax.set_ylim(ylim)
+
+    boxed_axis(ax, x_ticks=4, y_ticks=4, grid=True)
+
+    handles = [
+        Line2D([], [], marker="o", ls="-", lw=0.90, ms=2.6,
+               color=COL["black"], mfc=COL["black"],
+               mec="white", mew=0.15, label="CPF"),
+        Line2D([], [], marker="o", ls="", ms=3.2,
+               mfc=COL["orange"], mec=COL["black"],
+               mew=0.40, label="CAPR"),
+        Line2D([], [], marker="*", ls="", ms=3.9,
+               mfc=COL["gold"], mec=COL["black"],
+               mew=0.25, label="Overlap"),
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="lower right",
+        frameon=False,
+        fontsize=5.4,
+        handlelength=0.65,
+        handletextpad=0.14,
+        labelspacing=0.02,
+        borderaxespad=0.22
+    )
+
+
+def draw_row1_panel2(ax):
+    rng = np.random.default_rng(2026)
+    x_map = {m: i for i, m in enumerate(method_order_r1)}
+
+    ax.axvspan(-0.48, 0.48, color=COL["blue_pale"], alpha=0.30, zorder=0)
+    ax.axvspan(0.52, 1.48, color=COL["grey1"], alpha=0.45, zorder=0)
+    ax.axvspan(1.52, 2.48, color=COL["orange_pale"], alpha=0.42, zorder=0)
+
+    all_q = []
+
+    for method in method_order_r1:
+        sub = method_data_r1[method].copy().reset_index(drop=True)
+        all_q.extend(sub["Q"].tolist())
+
+        x0 = x_map[method]
+        jitter = rng.uniform(-0.095, 0.095, len(sub))
+        xs = x0 + jitter
+
+        pass_mask = sub["BDE"] >= BDE_THRESHOLD
+        fail_mask = ~pass_mask
+
+        ax.scatter(
+            xs[pass_mask],
+            sub.loc[pass_mask, "Q"],
+            s=15,
+            color=method_colors_r1[method],
+            edgecolor="white",
+            linewidth=0.16,
+            alpha=0.92,
+            zorder=4
+        )
+
+        if fail_mask.any():
+            ax.scatter(
+                xs[fail_mask],
+                sub.loc[fail_mask, "Q"],
+                marker="x",
+                s=24,
+                color=COL["red"],
+                linewidth=0.78,
+                alpha=0.98,
+                zorder=5
+            )
+
+        q1, med, q3 = np.nanquantile(sub["Q"], [0.25, 0.5, 0.75])
+
+        ax.plot(
+            [x0 - 0.20, x0 + 0.20],
+            [med, med],
+            color=COL["black"],
+            lw=0.95,
+            zorder=6,
+            path_effects=[
+                pe.Stroke(linewidth=1.50, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+        ax.plot(
+            [x0, x0],
+            [q1, q3],
+            color=COL["black"],
+            lw=0.66,
+            zorder=6
+        )
+
+    ymin = min(all_q) - 80
+    ymax = max(all_q) + 88
+    ax.set_ylim(ymin, ymax)
+
+    xticklabels = []
+    for method in method_order_r1:
+        sub = method_data_r1[method]
+        pass_rate = (sub["BDE"] >= BDE_THRESHOLD).mean() * 100
+        q_med = sub["Q"].median()
+
+        short_name = {
+            "Raw Q top-k": "Raw Q",
+            "BDE-Q CPF": "CPF",
+            "CAPR top-k": "CAPR"
+        }[method]
+
+        label = f"{short_name}\n{pass_rate:.0f}% pass\n$Q_{{med}}$={q_med:.0f}"
+        xticklabels.append(label)
+
+    ax.set_xlim(-0.55, 2.55)
+    ax.set_xticks(range(len(method_order_r1)))
+    ax.set_xticklabels(xticklabels, fontsize=5.6, linespacing=0.98)
+
+    ax.set_ylabel("Q", labelpad=0.8)
+    ax.set_xlabel("")
+
+    boxed_axis(ax, x_ticks=None, y_ticks=4, grid=True)
+
+    handles = [
+        Line2D([], [], marker="o", ls="", ms=2.7,
+               mfc=COL["orange"], mec="white", mew=0.2, label="Pass"),
+        Line2D([], [], marker="x", ls="", ms=3.4,
+               mew=0.75, color=COL["red"], label="Fail"),
+        Line2D([], [], ls="-", lw=0.95,
+               color=COL["black"], label="Median"),
+        Line2D([], [], ls="-", lw=0.66,
+               color=COL["black"], label="IQR"),
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="lower left",
+        frameon=False,
+        fontsize=5.0,
+        handlelength=0.68,
+        handletextpad=0.14,
+        labelspacing=0.02,
+        borderaxespad=0.22
+    )
+
+
+def build_topk_strip_df():
+    rows = []
+
+    strip_specs = [
+        ("Raw Q top-k", raw_qtop_df),
+        ("BDE-Q CPF", cpf_bdeq_df.sort_values(["Q", "BDE"], ascending=[False, False])),
+        ("CAPR top-k", capr_qrank_df),
+    ]
+
+    for method, sub in strip_specs:
+        tmp = sub.sort_values(
+            ["Q", "BDE", "SAScore"],
+            ascending=[False, False, True]
+        ).copy()
+
+        tmp = tmp.head(K_BDEQ).reset_index(drop=True)
+
+        for i, (_, r) in enumerate(tmp.iterrows()):
+            rows.append({
+                "method": method,
+                "rank": i + 1,
+                "uid": int(r["uid"]),
+                "NAME": r["NAME"],
+                "Q": float(r["Q"]),
+                "BDE": float(r["BDE"]),
+                "BDE_pass": bool(r["BDE"] >= BDE_THRESHOLD),
+            })
+
+    return pd.DataFrame(rows)
+
+
+def draw_row1_panel3(ax):
+    strip_df = build_topk_strip_df()
+
+    methods = ["Raw Q top-k", "BDE-Q CPF", "CAPR top-k"]
+    y_map = {m: i for i, m in enumerate(methods)}
+
+    label_left = -4.95
+    x_right = K_BDEQ + 0.55
+
+    ax.set_xlim(label_left, x_right)
+    ax.set_ylim(-0.88, len(methods) - 0.22)
+
+    for m in methods:
+        y = y_map[m]
+        ax.add_patch(
+            Rectangle(
+                (label_left, y - 0.34),
+                x_right - label_left,
+                0.68,
+                fc=COL["grey0"],
+                ec="white",
+                lw=0.46,
+                zorder=0
+            )
+        )
+
+    ax.axvline(0.35, color=COL["grey2"], lw=0.48, zorder=1)
+
+    for _, r in strip_df.iterrows():
+        x = r["rank"]
+        y = y_map[r["method"]]
+        face = CMAP_Q(GLOBAL_Q_NORM(r["Q"]))
+
+        ax.add_patch(
+            Rectangle(
+                (x - 0.44, y - 0.26),
+                0.88,
+                0.52,
+                fc=face,
+                ec="white",
+                lw=0.34,
+                zorder=2
+            )
+        )
+
+        if not r["BDE_pass"]:
+            ax.plot(
+                [x - 0.31, x + 0.31],
+                [y - 0.18, y + 0.18],
+                color=COL["red"],
+                lw=0.72,
+                zorder=4
+            )
+            ax.plot(
+                [x - 0.31, x + 0.31],
+                [y + 0.18, y - 0.18],
+                color=COL["red"],
+                lw=0.72,
+                zorder=4
+            )
+        else:
+            ax.plot(
+                [x - 0.31, x + 0.31],
+                [y - 0.22, y - 0.22],
+                color=COL["green"],
+                lw=0.80,
+                solid_capstyle="round",
+                zorder=4
+            )
+
+    for m in methods:
+        sub = strip_df.loc[strip_df["method"] == m]
+        pass_rate = sub["BDE_pass"].mean() * 100 if len(sub) else np.nan
+        q_med = sub["Q"].median() if len(sub) else np.nan
+        y = y_map[m]
+
+        short_name = {
+            "Raw Q top-k": "Raw Q",
+            "BDE-Q CPF": "CPF",
+            "CAPR top-k": "CAPR"
+        }[m]
+
+        ax.text(
+            label_left + 0.18,
+            y - 0.09,
+            short_name,
+            ha="left",
+            va="center",
+            fontsize=5.8,
+            color="black",
+            fontweight="bold" if m == "CAPR top-k" else "normal"
+        )
+
+        ax.text(
+            label_left + 0.18,
+            y + 0.17,
+            f"{pass_rate:.0f}% | $Q_{{med}}$={q_med:.0f}",
+            ha="left",
+            va="center",
+            fontsize=5.0,
+            color=COL["grey4"]
+        )
+
+    tick_step = max(1, int(np.ceil(K_BDEQ / 5)))
+    xticks = list(range(1, K_BDEQ + 1, tick_step))
+    if K_BDEQ not in xticks:
+        xticks.append(K_BDEQ)
+
+    ax.set_xticks(xticks)
+    ax.set_xlabel(f"Top-k rank  (k = {K_BDEQ})", labelpad=1.0)
+    ax.set_ylabel("")
+    ax.set_yticks([])
+
+    ax.invert_yaxis()
+
+    boxed_axis(ax, x_ticks=None, y_ticks=None, grid=False)
+
+    handles = [
+        Line2D([], [], ls="-", lw=0.85, color=COL["green"], label="Pass"),
+        Line2D([], [], marker="x", ls="", ms=3.3,
+               mew=0.78, color=COL["red"], label="Fail"),
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="upper left",
+        bbox_to_anchor=(0.015, 0.995),
+        frameon=False,
+        fontsize=5.1,
+        ncol=2,
+        handlelength=0.72,
+        handletextpad=0.14,
+        columnspacing=0.42,
+        borderaxespad=0.00
+    )
+
+
+# ============================================================
+# 11. Row 2 panels
+# ============================================================
+
+def draw_row2_panel1(ax):
+    draw_objective_background(
+        ax,
+        X_LIM_SASQ,
+        Y_LIM_SASQ,
+        alpha=0.76,
+        density_alpha=0.30
+    )
+
+    for lab in CLASS_ORDER:
+        sub = feasible_capr.loc[feasible_capr["capr_label"] == lab].copy()
+
+        if sub.empty:
+            continue
+
+        ax.scatter(
+            sub["SAScore"],
+            sub["Q"],
+            s=17,
+            color=CLASS_COLORS[lab],
+            alpha=0.70,
+            edgecolor="white",
+            linewidth=0.18,
+            zorder=4,
+        )
+
+    cpf_df = feasible_capr.loc[feasible_capr["CPF"]].sort_values("SAScore").copy()
+
+    ax.plot(
+        cpf_df["SAScore"],
+        cpf_df["Q"],
+        color=COL["black"],
+        lw=1.25,
+        zorder=8,
+        path_effects=[
+            pe.Stroke(linewidth=2.10, foreground="white"),
+            pe.Normal()
+        ]
+    )
+
+    ax.scatter(
+        cpf_df["SAScore"],
+        cpf_df["Q"],
+        s=22,
+        color=COL["black"],
+        edgecolor="white",
+        linewidth=0.22,
+        zorder=9
+    )
+
+    for lab in CLASS_ORDER:
+        sub = capr_top_df.loc[capr_top_df["capr_label"] == lab].copy()
+
+        if sub.empty:
+            continue
+
+        ax.scatter(
+            sub["SAScore"],
+            sub["Q"],
+            s=64,
+            facecolor="none",
+            edgecolor=CLASS_DARK[lab],
+            linewidth=0.85,
+            alpha=0.96,
+            zorder=11
+        )
+
+    if overlap_sasq_set:
+        overlap_df = feasible_capr.loc[
+            feasible_capr["uid"].isin(overlap_sasq_set)
+        ].copy()
+
+        ax.scatter(
+            overlap_df["SAScore"],
+            overlap_df["Q"],
+            marker="*",
+            s=76,
+            color=COL["gold"],
+            edgecolor=COL["black"],
+            linewidth=0.30,
+            zorder=13,
+            path_effects=[
+                pe.Stroke(linewidth=1.30, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+    summary_text = (
+        f"BDE ≥ {BDE_THRESHOLD:.0f} kJ mol$^{{-1}}$\n"
+        f"CPF n={len(cpf_sasq_set)} | CAPR top-{EFFECTIVE_TOP_K}\n"
+        f"Overlap n={len(overlap_sasq_set)} | J={jacc_sasq:.2f}"
+    )
+
+    ax.text(
+        0.965,
+        0.035,
+        summary_text,
+        transform=ax.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=5.5,
+        linespacing=1.04,
+        bbox=dict(
+            boxstyle="round,pad=0.13,rounding_size=0.024",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.40,
+            alpha=0.94
+        ),
+        zorder=30
+    )
+
+    ax.set_xlabel("SAScore", labelpad=1.2)
+    ax.set_ylabel("Q", labelpad=1.2)
+
+    ax.set_xlim(X_LIM_SASQ)
+    ax.set_ylim(Y_LIM_SASQ)
+
+    boxed_axis(ax, x_ticks=3, y_ticks=3, grid=False)
+
+    handles = [
+        Line2D([], [], marker="o", ls="", ms=3.2,
+               mfc=CLASS_COLORS["SAS_preferred"], mec="white",
+               label="SAS"),
+        Line2D([], [], marker="o", ls="", ms=3.2,
+               mfc=CLASS_COLORS["balance"], mec="white",
+               label="Balance"),
+        Line2D([], [], marker="o", ls="", ms=3.2,
+               mfc=CLASS_COLORS["Q_preferred"], mec="white",
+               label="Q"),
+        Line2D([], [], marker="o", ls="-", lw=0.95, ms=3.1,
+               color=COL["black"], mfc=COL["black"], mec="white",
+               label="CPF"),
+        Line2D([], [], marker="o", ls="", ms=3.5,
+               mfc="none", mec=COL["black"], mew=0.85,
+               label="CAPR"),
+        Line2D([], [], marker="*", ls="", ms=4.2,
+               mfc=COL["gold"], mec=COL["black"],
+               label="CPF∩CAPR"),
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="upper right",
+        frameon=False,
+        fontsize=5.0,
+        handlelength=0.70,
+        handletextpad=0.16,
+        labelspacing=0.06,
+        borderpad=0.05
+    )
+
+
+def draw_weight_axis_background_b(ax):
+    ax.axvspan(0, DEFAULT_W_LOW, color=CLASS_PALE["SAS_preferred"], alpha=0.34, lw=0, zorder=0)
+    ax.axvspan(DEFAULT_W_LOW, DEFAULT_W_HIGH, color=CLASS_PALE["balance"], alpha=0.34, lw=0, zorder=0)
+    ax.axvspan(DEFAULT_W_HIGH, 1, color=CLASS_PALE["Q_preferred"], alpha=0.34, lw=0, zorder=0)
+
+    ax.axvline(DEFAULT_W_LOW, color=COL["grey4"], lw=0.58, ls="--", zorder=1)
+    ax.axvline(DEFAULT_W_HIGH, color=COL["grey4"], lw=0.58, ls="--", zorder=1)
+
+    title_y = 2.64
+
+    ax.text(
+        DEFAULT_W_LOW / 2,
+        title_y,
+        "SAS",
+        ha="center",
+        va="center",
+        fontsize=6.4,
+        color=CLASS_DARK["SAS_preferred"],
+        fontweight="bold",
+        zorder=4
+    )
+
+    ax.text(
+        (DEFAULT_W_LOW + DEFAULT_W_HIGH) / 2,
+        title_y,
+        "Balanced",
+        ha="center",
+        va="center",
+        fontsize=6.4,
+        color=CLASS_DARK["balance"],
+        fontweight="bold",
+        zorder=4
+    )
+
+    ax.text(
+        (DEFAULT_W_HIGH + 1) / 2,
+        title_y,
+        "Q",
+        ha="center",
+        va="center",
+        fontsize=6.4,
+        color=CLASS_DARK["Q_preferred"],
+        fontweight="bold",
+        zorder=4
+    )
+
+
+def draw_anchor_label_b(ax, rep_w, y0, lab, n_all, n_top):
+    color = CLASS_DARK[lab]
+
+    if lab == "SAS_preferred":
+        label_x = 0.115
+        label_y = 1.72
+        conn_y = y0 - 0.06
+    elif lab == "balance":
+        label_x = float(np.clip(rep_w, 0.25, 0.75))
+        label_y = 1.36
+        conn_y = y0 + 0.28
+    else:
+        label_x = 0.865
+        label_y = 0.56
+        conn_y = y0 + 0.28
+
+    text = rf"$w_Q^*$={rep_w:.2f}" + "\n" + f"n={n_all}, top={n_top}"
+
+    ax.plot(
+        [rep_w, label_x],
+        [conn_y, label_y + 0.02],
+        color=color,
+        lw=0.46,
+        alpha=0.66,
+        zorder=34
+    )
+
+    ax.text(
+        label_x,
+        label_y,
+        text,
+        ha="center",
+        va="bottom",
+        fontsize=5.3,
+        color=color,
+        linespacing=0.96,
+        bbox=dict(
+            boxstyle="round,pad=0.10,rounding_size=0.020",
+            facecolor="white",
+            edgecolor=CLASS_COLORS[lab],
+            linewidth=0.36,
+            alpha=0.96
+        ),
+        zorder=40
+    )
+
+
+def draw_row2_panel2(ax, random_seed=42):
+    rng = np.random.default_rng(random_seed)
+
+    draw_weight_axis_background_b(ax)
+
+    x_grid = np.linspace(0, 1, 450)
+
+    for lab in CLASS_ORDER:
+        y0 = CLASS_Y[lab]
+        ax.axhspan(
+            y0 - 0.34,
+            y0 + 0.34,
+            color="white",
+            alpha=0.42,
+            zorder=0
+        )
+
+    for lab in CLASS_ORDER:
+        y0 = CLASS_Y[lab]
+        color = CLASS_COLORS[lab]
+        dark = CLASS_DARK[lab]
+
+        sub = feasible_capr.loc[feasible_capr["capr_label"] == lab].copy()
+        top_sub = capr_top_df.loc[capr_top_df["capr_label"] == lab].copy()
+
+        values = sub["representative_weight"].to_numpy(dtype=float)
+        gx, lower, upper, den = density_ridge_1d(values, x_grid, y0, scale=0.30)
+
+        ax.fill_between(
+            gx,
+            lower,
+            upper,
+            color=color,
+            alpha=0.14,
+            lw=0,
+            zorder=2
+        )
+
+        ax.plot(
+            gx,
+            upper,
+            color=dark,
+            lw=0.82,
+            alpha=0.78,
+            zorder=3
+        )
+
+        if len(sub):
+            jitter = rng.normal(0, 0.052, size=len(sub))
+            jitter = np.clip(jitter, -0.105, 0.105)
+
+            ax.scatter(
+                sub["representative_weight"],
+                y0 + jitter,
+                s=13,
+                color=color,
+                alpha=0.60,
+                edgecolor="white",
+                linewidth=0.12,
+                zorder=8
+            )
+
+        rep_w = float(class_rep_w[lab])
+
+        ax.plot(
+            [rep_w, rep_w],
+            [y0 - 0.31, y0 + 0.31],
+            color=COL["black"],
+            lw=0.65,
+            zorder=20,
+            path_effects=[
+                pe.Stroke(linewidth=1.20, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+        ax.scatter(
+            rep_w,
+            y0,
+            marker="D",
+            s=35,
+            color=dark,
+            edgecolor="white",
+            linewidth=0.34,
+            zorder=25,
+            path_effects=[
+                pe.Stroke(linewidth=1.20, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+        draw_anchor_label_b(
+            ax,
+            rep_w,
+            y0,
+            lab,
+            n_all=len(sub),
+            n_top=len(top_sub)
+        )
+
+    ax.text(
+        DEFAULT_W_LOW,
+        -0.48,
+        rf"$W_{{LOW}}={DEFAULT_W_LOW:.2f}$",
+        ha="center",
+        va="center",
+        fontsize=5.7,
+        color=COL["grey4"]
+    )
+
+    ax.text(
+        DEFAULT_W_HIGH,
+        -0.48,
+        rf"$W_{{HIGH}}={DEFAULT_W_HIGH:.2f}$",
+        ha="center",
+        va="center",
+        fontsize=5.7,
+        color=COL["grey4"]
+    )
+
+    ax.text(
+        0.018,
+        0.055,
+        r"Diamond = median $w_Q^*$",
+        transform=ax.transAxes,
+        ha="left",
+        va="bottom",
+        fontsize=5.2,
+        color=COL["grey4"],
+        bbox=dict(
+            boxstyle="round,pad=0.10,rounding_size=0.020",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.36,
+            alpha=0.92
+        ),
+        zorder=50
+    )
+
+    ax.set_xlim(-0.015, 1.015)
+    ax.set_ylim(-0.58, 2.82)
+
+    ax.set_xlabel(r"Representative preference weight on Q, $w_Q^*$", labelpad=1.2)
+    ax.set_ylabel("")
+
+    ax.set_yticks([
+        CLASS_Y["SAS_preferred"],
+        CLASS_Y["balance"],
+        CLASS_Y["Q_preferred"],
+    ])
+
+    ax.set_yticklabels(["SAS", "Balance", "Q"])
+
+    boxed_axis(ax, x_ticks=3, y_ticks=None, grid=False)
+    ax.tick_params(axis="y", length=0, pad=2.0, labelsize=5.9)
+    ax.tick_params(axis="x", labelsize=6.4, pad=1.5)
+
+
+def draw_main_background_c(ax):
+    ax.axhspan(
+        0.00,
+        DEFAULT_W_LOW,
+        color=CLASS_PALE["SAS_preferred"],
+        alpha=0.34,
+        zorder=0
+    )
+
+    ax.axhspan(
+        DEFAULT_W_LOW,
+        DEFAULT_W_HIGH,
+        color=CLASS_PALE["balance"],
+        alpha=0.34,
+        zorder=0
+    )
+
+    ax.axhspan(
+        DEFAULT_W_HIGH,
+        1.00,
+        color=CLASS_PALE["Q_preferred"],
+        alpha=0.34,
+        zorder=0
+    )
+
+    ax.axhline(DEFAULT_W_LOW, color=COL["grey4"], lw=0.58, ls="--", zorder=1)
+    ax.axhline(DEFAULT_W_HIGH, color=COL["grey4"], lw=0.58, ls="--", zorder=1)
+
+    ax.text(
+        W_LOW_SWEEP[-1] - 0.002,
+        0.215,
+        "SAS",
+        ha="right",
+        va="center",
+        fontsize=5.9,
+        color=CLASS_DARK["SAS_preferred"],
+        fontweight="bold",
+        zorder=3
+    )
+
+    ax.text(
+        W_LOW_SWEEP[0] + 0.010,
+        0.625,
+        "Balanced",
+        ha="left",
+        va="center",
+        fontsize=5.9,
+        color=CLASS_DARK["balance"],
+        fontweight="bold",
+        zorder=3
+    )
+
+    ax.text(
+        W_LOW_SWEEP[-1] - 0.002,
+        0.785,
+        "Q",
+        ha="right",
+        va="center",
+        fontsize=5.9,
+        color=CLASS_DARK["Q_preferred"],
+        fontweight="bold",
+        zorder=3
+    )
+
+
+def draw_inline_stability_label(ax, cls, x, y, row, ha="right"):
+    dark = CLASS_DARK[cls]
+    edge = CLASS_COLORS[cls]
+
+    text = (
+        f"{CLASS_SHORT[cls]}  {row['sens_label']}\n"
+        rf"$\Delta w_Q^*$={row['delta_w']:.2f}, "
+        f"Stab.={100 * row['stability_score']:.0f}%"
+    )
+
+    ax.text(
+        x,
+        y,
+        text,
+        ha=ha,
+        va="center",
+        fontsize=4.9,
+        color=dark,
+        linespacing=0.96,
+        bbox=dict(
+            boxstyle="round,pad=0.10,rounding_size=0.020",
+            facecolor="white",
+            edgecolor=edge,
+            linewidth=0.36,
+            alpha=0.95
+        ),
+        zorder=10
+    )
+
+
+def draw_row2_panel3(ax):
+    draw_main_background_c(ax)
+
+    for cls in CLASS_ORDER:
+        sub = sens_df.loc[sens_df["class"] == cls].copy().sort_values("W_LOW")
+        color = CLASS_COLORS[cls]
+        dark = CLASS_DARK[cls]
+
+        ax.fill_between(
+            sub["W_LOW"].to_numpy(dtype=float),
+            sub["q25"].to_numpy(dtype=float),
+            sub["q75"].to_numpy(dtype=float),
+            color=color,
+            alpha=0.16,
+            zorder=2
+        )
+
+        ax.plot(
+            sub["W_LOW"],
+            sub["median"],
+            color=dark,
+            lw=1.02,
+            zorder=4,
+            path_effects=[
+                pe.Stroke(linewidth=1.70, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+        ax.scatter(
+            sub["W_LOW"],
+            sub["median"],
+            s=10,
+            color=dark,
+            edgecolor="white",
+            linewidth=0.20,
+            zorder=5
+        )
+
+    ax.axvline(
+        DEFAULT_W_LOW,
+        color=COL["black"],
+        lw=0.70,
+        ls="--",
+        zorder=1
+    )
+
+    ax.text(
+        DEFAULT_W_LOW,
+        1.030,
+        r"Default $W_{LOW}=0.33$",
+        ha="center",
+        va="bottom",
+        fontsize=5.7,
+        color=COL["black"],
+        transform=ax.get_xaxis_transform()
+    )
+
+    default_offsets = {
+        "SAS_preferred": (-0.010, 0.075),
+        "balance":       (0.007, 0.078),
+        "Q_preferred":   (-0.006, -0.080),
+    }
+
+    for cls in CLASS_ORDER:
+        row = default_rows.loc[default_rows["class"] == cls].iloc[0]
+        x = float(row["W_LOW"])
+        y = float(row["median"])
+        dx, dy = default_offsets[cls]
+
+        ax.scatter(
+            [x],
+            [y],
+            s=34,
+            color=CLASS_DARK[cls],
+            edgecolor="white",
+            linewidth=0.36,
+            zorder=6
+        )
+
+        ax.text(
+            x + dx,
+            y + dy,
+            rf"$w_Q^*$={y:.2f}",
+            ha="right" if dx < 0 else "left",
+            va="center",
+            fontsize=5.0,
+            color=CLASS_DARK[cls],
+            bbox=dict(
+                boxstyle="round,pad=0.08,rounding_size=0.020",
+                facecolor="white",
+                edgecolor=CLASS_COLORS[cls],
+                linewidth=0.34,
+                alpha=0.94
+            ),
+            zorder=8
+        )
+
+    label_positions = {
+        "Q_preferred":   (0.447, 0.900, "right"),
+        "balance":       (0.447, 0.515, "right"),
+        "SAS_preferred": (0.447, 0.105, "right"),
+    }
+
+    for cls in CLASS_ORDER:
+        row = summary_df.loc[summary_df["class"] == cls].iloc[0]
+        x, y, ha = label_positions[cls]
+        draw_inline_stability_label(ax, cls, x, y, row, ha=ha)
+
+    ax.set_xlim(W_LOW_SWEEP.min() - 0.005, W_LOW_SWEEP.max() + 0.005)
+    ax.set_ylim(-0.02, 1.02)
+
+    ax.set_xlabel(
+        r"Perturbed boundary, $W_{LOW}$" + "\n" + r"($W_{HIGH}=1-W_{LOW}$)",
+        labelpad=1.2
+    )
+
+    ax.set_ylabel(r"$w_Q^*$", labelpad=0.8)
+
+    boxed_axis(ax, x_ticks=3, y_ticks=3, grid=False)
+
+    ax.xaxis.set_major_formatter(FormatStrFormatter("%.2f"))
+    ax.yaxis.set_major_formatter(FormatStrFormatter("%.2f"))
+
+
+# ============================================================
+# 12. Row 3 panels
+# ============================================================
+
+def draw_row3_panel1(ax):
+    draw_objective_background(
+        ax,
+        X_LIM_SASQ,
+        Y_LIM_SASQ,
+        alpha=0.76,
+        density_alpha=0.30
+    )
+
+    deep = feasible_capr.loc[
+        feasible_capr["pareto_layer"] > N_HIGHLIGHT_LAYERS
+    ].copy()
+
+    if len(deep):
+        ax.scatter(
+            deep["SAScore"],
+            deep["Q"],
+            s=9,
+            color=COL["grey3"],
+            alpha=0.20,
+            edgecolor="white",
+            linewidth=0.08,
+            zorder=2
+        )
+
+    for layer in range(N_HIGHLIGHT_LAYERS, 0, -1):
+        sub = feasible_capr.loc[
+            feasible_capr["pareto_layer"] == layer
+        ].sort_values("SAScore").copy()
+
+        if sub.empty:
+            continue
+
+        if layer == 1:
+            s = 30
+            point_alpha = 0.98
+            edge_lw = 0.28
+            line_color = PANEL1_FRONT_DARK
+            lw = 1.28
+            path_lw = 2.05
+            line_alpha = 0.96
+            z = 14
+        else:
+            s = max(14, 24 - layer * 1.5)
+            point_alpha = max(0.48, 0.86 - 0.07 * layer)
+            edge_lw = 0.16
+            line_color = PANEL1_FRONT_COLOR
+            lw = max(0.52, 0.90 - 0.06 * layer)
+            path_lw = lw + 0.75
+            line_alpha = max(0.36, 0.78 - 0.08 * layer)
+            z = 6 + (N_HIGHLIGHT_LAYERS - layer)
+
+        ax.scatter(
+            sub["SAScore"],
+            sub["Q"],
+            s=s,
+            color=PANEL1_FRONT_COLOR,
+            alpha=point_alpha,
+            edgecolor="white",
+            linewidth=edge_lw,
+            zorder=z
+        )
+
+        if len(sub) >= 2:
+            ax.plot(
+                sub["SAScore"],
+                sub["Q"],
+                color=line_color,
+                lw=lw,
+                alpha=line_alpha,
+                zorder=z + 1,
+                path_effects=[
+                    pe.Stroke(linewidth=path_lw, foreground="white"),
+                    pe.Normal()
+                ]
+            )
+
+    summary_text = (
+        f"BDE ≥ {BDE_THRESHOLD:.0f} kJ mol$^{{-1}}$\n"
+        f"CPF n={front1_n} | layers={n_layers}\n"
+        f"Top-{N_HIGHLIGHT_LAYERS}: {highlight_n} ({highlight_fraction:.1f}%)"
+    )
+
+    ax.text(
+        0.965,
+        0.035,
+        summary_text,
+        transform=ax.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=5.3,
+        linespacing=1.03,
+        bbox=dict(
+            boxstyle="round,pad=0.11,rounding_size=0.024",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.38,
+            alpha=0.94
+        ),
+        zorder=40
+    )
+
+    handles = [
+        Line2D(
+            [], [], marker="o", ls="-", lw=1.05, ms=3.0,
+            color=PANEL1_FRONT_DARK,
+            mfc=PANEL1_FRONT_COLOR,
+            mec="white",
+            label="CPF / L1"
+        ),
+        Line2D(
+            [], [], marker="o", ls="-", lw=0.70, ms=2.8,
+            color=PANEL1_FRONT_COLOR,
+            mfc=PANEL1_FRONT_COLOR,
+            mec="white",
+            alpha=0.65,
+            label=f"L2-{N_HIGHLIGHT_LAYERS}"
+        ),
+        Line2D(
+            [], [], marker="o", ls="", ms=2.6,
+            color=COL["grey3"],
+            mfc=COL["grey3"],
+            mec="white",
+            alpha=0.40,
+            label=f">L{N_HIGHLIGHT_LAYERS}"
+        )
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="upper right",
+        frameon=False,
+        fontsize=5.0,
+        handlelength=0.75,
+        handletextpad=0.18,
+        labelspacing=0.04,
+        borderpad=0.03
+    )
+
+    ax.set_xlabel("SAScore", labelpad=1.2)
+    ax.set_ylabel("Q", labelpad=1.2)
+
+    ax.set_xlim(X_LIM_SASQ)
+    ax.set_ylim(Y_LIM_SASQ)
+
+    boxed_axis(ax, x_ticks=3, y_ticks=3, grid=False)
+
+
+def draw_row3_panel2_composition(ax):
+    max_layer = min(N_HIGHLIGHT_LAYERS, int(feasible_capr["pareto_layer"].max()))
+
+    ax.set_facecolor("#FBFBF8")
+    y_positions = np.arange(max_layer)
+
+    for i, layer in enumerate(range(1, max_layer + 1)):
+        sub = feasible_capr.loc[feasible_capr["pareto_layer"] == layer].copy()
+        total = len(sub)
+        left = 0.0
+
+        for pref in CLASS_ORDER:
+            frac = (sub["capr_label"] == pref).sum() / total if total > 0 else 0.0
+
+            ax.barh(
+                i,
+                frac,
+                left=left,
+                height=0.50,
+                color=CLASS_COLORS[pref],
+                alpha=0.88,
+                edgecolor="white",
+                linewidth=0.25,
+                zorder=3
+            )
+
+            if frac >= 0.43:
+                ax.text(
+                    left + frac / 2,
+                    i,
+                    f"{frac * 100:.0f}%",
+                    ha="center",
+                    va="center",
+                    fontsize=3.5,
+                    color="white",
+                    fontweight="bold",
+                    zorder=5
+                )
+
+            left += frac
+
+    ax.set_xlim(0, 1.0)
+    ax.set_ylim(-0.70, max_layer - 0.30)
+
+    ax.set_yticks(y_positions)
+
+    ylabels = []
+    for layer in range(1, max_layer + 1):
+        sub = feasible_capr.loc[feasible_capr["pareto_layer"] == layer]
+        total = len(sub)
+        label = "CPF" if layer == 1 else f"L{layer}"
+        ylabels.append(f"{label}\n{total}")
+
+    ax.set_yticklabels(ylabels, fontsize=3.6, linespacing=0.82)
+    ax.invert_yaxis()
+
+    ax.set_xticks([0, 0.5, 1.0])
+    ax.set_xticklabels(["0", "0.5", "1"], fontsize=3.6)
+
+    ax.set_xlabel("Frac.", fontsize=3.8, labelpad=1)
+
+    ax.text(
+        0.00,
+        1.02,
+        "Preference\ncomposition",
+        transform=ax.transAxes,
+        ha="left",
+        va="bottom",
+        fontsize=4.1,
+        fontweight="bold",
+        color=COL["black"],
+        linespacing=0.88,
+        clip_on=False
+    )
+
+    for sp in ax.spines.values():
+        sp.set_visible(True)
+        sp.set_linewidth(0.48)
+        sp.set_color("black")
+
+    ax.tick_params(
+        axis="both",
+        which="both",
+        direction="in",
+        length=1.4,
+        width=0.40,
+        top=False,
+        right=False,
+        colors="black",
+        pad=0.8
+    )
+
+    ax.grid(False)
+
+
+def draw_row3_panel2(ax):
+    draw_objective_background(
+        ax,
+        X_LIM_SASQ,
+        Y_LIM_SASQ,
+        alpha=0.52,
+        density_alpha=0.25
+    )
+
+    deep = feasible_capr.loc[
+        feasible_capr["pareto_layer"] > N_HIGHLIGHT_LAYERS
+    ].copy()
+
+    if len(deep):
+        ax.scatter(
+            deep["SAScore"],
+            deep["Q"],
+            s=8,
+            color=COL["grey3"],
+            alpha=0.15,
+            edgecolor="white",
+            linewidth=0.08,
+            zorder=1
+        )
+
+    for layer in range(N_HIGHLIGHT_LAYERS, 0, -1):
+        sub = feasible_capr.loc[
+            feasible_capr["pareto_layer"] == layer
+        ].sort_values("SAScore").copy()
+
+        if sub.empty or len(sub) < 2:
+            continue
+
+        if layer == 1:
+            line_color = COL["black"]
+            lw = 1.16
+            stroke_lw = 2.00
+            alpha = 0.92
+            z = 12
+        else:
+            line_color = COL["grey5"]
+            lw = max(0.46, 0.88 - 0.08 * layer)
+            stroke_lw = lw + 0.70
+            alpha = max(0.35, 0.75 - 0.09 * layer)
+            z = 5
+
+        ax.plot(
+            sub["SAScore"],
+            sub["Q"],
+            color=line_color,
+            lw=lw,
+            alpha=alpha,
+            zorder=z,
+            path_effects=[
+                pe.Stroke(linewidth=stroke_lw, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+    for layer in range(N_HIGHLIGHT_LAYERS, 0, -1):
+        for pref in CLASS_ORDER:
+            sub = feasible_capr.loc[
+                (feasible_capr["pareto_layer"] == layer)
+                & (feasible_capr["capr_label"] == pref)
+            ].copy()
+
+            if sub.empty:
+                continue
+
+            if layer == 1:
+                size = 30
+                edge = COL["black"]
+                edge_lw = 0.26
+                alpha = 0.98
+                z = 25
+            else:
+                size = max(14, 24 - layer * 1.5)
+                edge = "white"
+                edge_lw = 0.16
+                alpha = 0.84
+                z = 13
+
+            ax.scatter(
+                sub["SAScore"],
+                sub["Q"],
+                s=size,
+                color=CLASS_COLORS[pref],
+                alpha=alpha,
+                edgecolor=edge,
+                linewidth=edge_lw,
+                zorder=z
+            )
+
+    summary_text = (
+        f"BDE ≥ {BDE_THRESHOLD:.0f} kJ mol$^{{-1}}$\n"
+        f"CPF n={front1_n} | layers={N_HIGHLIGHT_LAYERS}\n"
+        f"Color = CAPR preference"
+    )
+
+    # Summary moved to lower-left so the composition inset can sit at lower-right.
+    ax.text(
+        0.035,
+        0.035,
+        summary_text,
+        transform=ax.transAxes,
+        ha="left",
+        va="bottom",
+        fontsize=5.1,
+        linespacing=1.03,
+        bbox=dict(
+            boxstyle="round,pad=0.11,rounding_size=0.024",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.38,
+            alpha=0.94
+        ),
+        zorder=50
+    )
+
+    ax.set_xlabel("SAScore", labelpad=1.2)
+    ax.set_ylabel("Q", labelpad=1.2)
+
+    ax.set_xlim(X_LIM_SASQ)
+    ax.set_ylim(Y_LIM_SASQ)
+
+    boxed_axis(ax, x_ticks=3, y_ticks=3, grid=False)
+
+    # Key refinement:
+    # Move the preference-composition inset to the lower-right and reduce its size.
+    ax_comp = ax.inset_axes([0.610, 0.075, 0.335, 0.300], zorder=70)
+    draw_row3_panel2_composition(ax_comp)
+
+
+def draw_row3_panel3(ax):
+    draw_objective_background(
+        ax,
+        X_LIM_ZOOM,
+        Y_LIM_ZOOM,
+        alpha=0.48,
+        density_alpha=0.20
+    )
+
+    shown = feasible_capr.loc[
+        feasible_capr["pareto_layer"] <= N_HIGHLIGHT_LAYERS
+    ].copy()
+
+    shown_visible = shown.loc[
+        (shown["SAScore"] >= X_LIM_ZOOM[0])
+        & (shown["SAScore"] <= X_LIM_ZOOM[1])
+        & (shown["Q"] >= Y_LIM_ZOOM[0])
+        & (shown["Q"] <= Y_LIM_ZOOM[1])
+    ].copy()
+
+    for layer in range(N_HIGHLIGHT_LAYERS, 0, -1):
+        sub = shown.loc[shown["pareto_layer"] == layer].sort_values("SAScore")
+
+        if sub.empty or len(sub) < 2:
+            continue
+
+        if layer == 1:
+            line_color = COL["black"]
+            lw = 1.18
+            stroke_lw = 2.00
+            alpha = 0.92
+            z = 10
+        else:
+            line_color = COL["grey5"]
+            lw = max(0.48, 0.88 - 0.08 * layer)
+            stroke_lw = lw + 0.70
+            alpha = max(0.35, 0.76 - 0.08 * layer)
+            z = 5
+
+        ax.plot(
+            sub["SAScore"],
+            sub["Q"],
+            color=line_color,
+            lw=lw,
+            alpha=alpha,
+            zorder=z,
+            path_effects=[
+                pe.Stroke(linewidth=stroke_lw, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+    top5_uids = set()
+    for pref in CLASS_ORDER:
+        top5_uids.update(ranked_traj[pref]["uid"].astype(int).tolist())
+
+    context = shown_visible.loc[~shown_visible["uid"].isin(top5_uids)].copy()
+
+    for pref in CLASS_ORDER:
+        sub = context.loc[context["capr_label"] == pref].copy()
+
+        if sub.empty:
+            continue
+
+        ax.scatter(
+            sub["SAScore"],
+            sub["Q"],
+            s=13,
+            facecolor=CLASS_PALE[pref],
+            edgecolor=CLASS_COLORS[pref],
+            linewidth=0.35,
+            alpha=0.50,
+            zorder=13
+        )
+
+    rad_map = {
+        "SAS_preferred": 0.12,
+        "balance": -0.13,
+        "Q_preferred": 0.10,
+    }
+
+    for pref in CLASS_ORDER:
+        traj = ranked_traj[pref].copy()
+
+        if len(traj) < 2:
+            continue
+
+        color = CLASS_DARK[pref]
+        rad = rad_map[pref]
+
+        for i in range(len(traj) - 1):
+            p1 = traj.iloc[i]
+            p2 = traj.iloc[i + 1]
+
+            local_rad = rad * (1 if i % 2 == 0 else 0.62)
+
+            add_arrow_between(
+                ax,
+                p1["SAScore"],
+                p1["Q"],
+                p2["SAScore"],
+                p2["Q"],
+                color=color,
+                rad=local_rad,
+                lw=0.90,
+                alpha=0.90,
+                zorder=32
+            )
+
+    for pref in CLASS_ORDER:
+        traj = ranked_traj[pref].copy()
+
+        if traj.empty:
+            continue
+
+        color = CLASS_DARK[pref]
+        fill = CLASS_PALE[pref]
+
+        ax.scatter(
+            traj["SAScore"],
+            traj["Q"],
+            s=52,
+            facecolor=fill,
+            edgecolor=color,
+            linewidth=0.95,
+            alpha=0.99,
+            zorder=42,
+            path_effects=[
+                pe.Stroke(linewidth=1.75, foreground="white"),
+                pe.Normal()
+            ]
+        )
+
+        for _, row in traj.iterrows():
+            rank = int(row["pref_rank_in_layers"])
+
+            ax.text(
+                row["SAScore"],
+                row["Q"],
+                f"{rank}",
+                ha="center",
+                va="center",
+                fontsize=4.3,
+                fontweight="bold",
+                color=color,
+                zorder=45
+            )
+
+    summary_text = (
+        f"BDE ≥ {BDE_THRESHOLD:.0f} kJ mol$^{{-1}}$\n"
+        f"Layers={N_HIGHLIGHT_LAYERS} | CPF n={front1_n}\n"
+        f"Arrows: Top-{MAX_RANKED_PER_PREF} high → low"
+    )
+
+    ax.text(
+        0.965,
+        0.035,
+        summary_text,
+        transform=ax.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=5.1,
+        linespacing=1.03,
+        bbox=dict(
+            boxstyle="round,pad=0.11,rounding_size=0.024",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.38,
+            alpha=0.94
+        ),
+        zorder=60
+    )
+
+    ax.text(
+        0.025,
+        0.965,
+        "Zoomed view",
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=5.2,
+        color=COL["grey5"],
+        bbox=dict(
+            boxstyle="round,pad=0.09,rounding_size=0.024",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.35,
+            alpha=0.86
+        ),
+        zorder=60
+    )
+
+    ax.set_xlabel("SAScore", labelpad=1.2)
+    ax.set_ylabel("Q", labelpad=1.2)
+
+    ax.set_xlim(X_LIM_ZOOM)
+    ax.set_ylim(Y_LIM_ZOOM)
+
+    boxed_axis(ax, x_ticks=3, y_ticks=3, grid=False)
+
+
+# ============================================================
+# 13. Shared colorbars
+# ============================================================
+
+def add_shared_colorbars(fig):
+    # Row 1 Q-tone colorbar
+    sm_q = mpl.cm.ScalarMappable(norm=GLOBAL_Q_NORM, cmap=CMAP_Q)
+    sm_q.set_array([])
+
+    cax_q = fig.add_axes([0.962, 0.735, 0.010, 0.150])
+    cbar_q = fig.colorbar(sm_q, cax=cax_q)
+    cbar_q.set_label("Q tone", fontsize=5.5, labelpad=4)
+    cbar_q.ax.tick_params(
+        labelsize=5.0,
+        direction="in",
+        length=2.2,
+        width=0.55,
+        pad=1.5
+    )
+    cbar_q.ax.yaxis.set_major_locator(MaxNLocator(nbins=3))
+    cbar_q.outline.set_linewidth(0.60)
+
+    # Shared balanced-score colorbar for Rows 2-3
+    sm_bal = mpl.cm.ScalarMappable(norm=BALANCED_SCORE_NORM, cmap=FITNESS_CMAP)
+    sm_bal.set_array([])
+
+    cax_bal = fig.add_axes([0.962, 0.185, 0.010, 0.390])
+    cbar_bal = fig.colorbar(sm_bal, cax=cax_bal)
+    cbar_bal.set_label("Balanced score", fontsize=5.5, labelpad=4)
+    cbar_bal.set_ticks([0.0, 0.5, 1.0])
+    cbar_bal.ax.tick_params(
+        labelsize=5.0,
+        direction="in",
+        length=2.2,
+        width=0.55,
+        pad=1.5
+    )
+    cbar_bal.outline.set_linewidth(0.60)
+
+
+# ============================================================
+# 14. Draw integrated 3-row figure
+# ============================================================
+
+fig = plt.figure(figsize=MAIN_FIGSIZE)
+
+outer = fig.add_gridspec(
+    nrows=3,
+    ncols=5,
+    left=0.058,
+    right=0.945,
+    top=0.970,
+    bottom=0.118,
+    width_ratios=[1.00, 0.215, 1.00, 0.215, 1.00],
+    height_ratios=[1.00, 1.00, 1.00],
+    wspace=0.00,
+    hspace=0.55
+)
+
+axes = []
+
+# Row 1
+ax_r1c1 = fig.add_subplot(outer[0, 0])
+ax_r1c2 = fig.add_subplot(outer[0, 2])
+ax_r1c3 = fig.add_subplot(outer[0, 4])
+
+draw_row1_panel1(ax_r1c1)
+draw_row1_panel2(ax_r1c2)
+draw_row1_panel3(ax_r1c3)
+
+axes.extend([ax_r1c1, ax_r1c2, ax_r1c3])
+
+# Row 2
+ax_r2c1 = fig.add_subplot(outer[1, 0])
+ax_r2c2 = fig.add_subplot(outer[1, 2])
+ax_r2c3 = fig.add_subplot(outer[1, 4])
+
+draw_row2_panel1(ax_r2c1)
+draw_row2_panel2(ax_r2c2, random_seed=42)
+draw_row2_panel3(ax_r2c3)
+
+axes.extend([ax_r2c1, ax_r2c2, ax_r2c3])
+
+# Row 3
+ax_r3c1 = fig.add_subplot(outer[2, 0])
+ax_r3c2 = fig.add_subplot(outer[2, 2])
+ax_r3c3 = fig.add_subplot(outer[2, 4])
+
+draw_row3_panel1(ax_r3c1)
+draw_row3_panel2(ax_r3c2)
+draw_row3_panel3(ax_r3c3)
+
+axes.extend([ax_r3c1, ax_r3c2, ax_r3c3])
+
+for ax, lab in zip(axes, PANEL_LABELS):
+    panel_label(ax, lab)
+
+shared_handles = [
+    Line2D(
+        [], [], marker="o", ls="", ms=3.5,
+        mfc=CLASS_PALE["SAS_preferred"],
+        mec=CLASS_COLORS["SAS_preferred"],
+        mew=0.72,
+        label="SAS preferred"
+    ),
+    Line2D(
+        [], [], marker="o", ls="", ms=3.5,
+        mfc=CLASS_PALE["balance"],
+        mec=CLASS_COLORS["balance"],
+        mew=0.72,
+        label="Balanced"
+    ),
+    Line2D(
+        [], [], marker="o", ls="", ms=3.5,
+        mfc=CLASS_PALE["Q_preferred"],
+        mec=CLASS_COLORS["Q_preferred"],
+        mew=0.72,
+        label="Q preferred"
+    ),
+    Line2D(
+        [], [], marker="o", ls="-", lw=0.90, ms=2.8,
+        color=COL["black"],
+        mfc=COL["black"],
+        mec="white",
+        label="CPF / Layer 1"
+    ),
+    Line2D(
+        [], [], marker=None, ls="-", lw=0.85,
+        color=COL["grey5"],
+        alpha=0.70,
+        label="Deeper layers"
+    ),
+    Line2D(
+        [], [], marker=None, ls="-", lw=0.95,
+        color=COL["black"],
+        label=f"Top-{MAX_RANKED_PER_PREF} CAPR arrows"
+    ),
+]
+
+fig.legend(
+    handles=shared_handles,
+    loc="lower center",
+    bbox_to_anchor=(0.505, 0.040),
+    ncol=6,
+    frameon=False,
+    fontsize=5.25,
+    handlelength=0.88,
+    columnspacing=0.50,
+    handletextpad=0.18,
+    labelspacing=0.18
+)
+
+add_shared_colorbars(fig)
+
+if SAVE_FIGURES:
+    save_multi_format(
+        fig,
+        "Case3_integrated_3row_9panel_17cm_shared_colorbars",
+        tight=False
+    )
+
+plt.show()
+
+
+# ============================================================
+# 15. Optional: export each row separately
+# ============================================================
+
+def add_row_colorbar(fig_row, row_id):
+    if row_id == 1:
+        sm_q = mpl.cm.ScalarMappable(norm=GLOBAL_Q_NORM, cmap=CMAP_Q)
+        sm_q.set_array([])
+
+        cax = fig_row.add_axes([0.955, 0.260, 0.010, 0.550])
+        cbar = fig_row.colorbar(sm_q, cax=cax)
+        cbar.set_label("Q tone", fontsize=5.5, labelpad=4)
+        cbar.ax.tick_params(labelsize=5.0, direction="in", length=2.2, width=0.55)
+        cbar.ax.yaxis.set_major_locator(MaxNLocator(nbins=3))
+        cbar.outline.set_linewidth(0.60)
+
+    else:
+        sm_bal = mpl.cm.ScalarMappable(norm=BALANCED_SCORE_NORM, cmap=FITNESS_CMAP)
+        sm_bal.set_array([])
+
+        cax = fig_row.add_axes([0.955, 0.260, 0.010, 0.550])
+        cbar = fig_row.colorbar(sm_bal, cax=cax)
+        cbar.set_label("Balanced score", fontsize=5.5, labelpad=4)
+        cbar.set_ticks([0.0, 0.5, 1.0])
+        cbar.ax.tick_params(labelsize=5.0, direction="in", length=2.2, width=0.55)
+        cbar.outline.set_linewidth(0.60)
+
+
+def draw_row_figure(row_id):
+    fig_row = plt.figure(figsize=ROW_FIGSIZE)
+
+    gs = fig_row.add_gridspec(
+        nrows=1,
+        ncols=5,
+        left=0.058,
+        right=0.940,
+        top=0.890,
+        bottom=0.235,
+        width_ratios=[1.00, 0.215, 1.00, 0.215, 1.00],
+        wspace=0.00
+    )
+
+    ax1 = fig_row.add_subplot(gs[0, 0])
+    ax2 = fig_row.add_subplot(gs[0, 2])
+    ax3 = fig_row.add_subplot(gs[0, 4])
+
+    if row_id == 1:
+        draw_row1_panel1(ax1)
+        draw_row1_panel2(ax2)
+        draw_row1_panel3(ax3)
+        name = "Case3_row1_BDEQ_CPF_CAPR_shared_colorbar"
+
+    elif row_id == 2:
+        draw_row2_panel1(ax1)
+        draw_row2_panel2(ax2, random_seed=42)
+        draw_row2_panel3(ax3)
+        name = "Case3_row2_CAPR_preference_sensitivity_shared_colorbar"
+
+    elif row_id == 3:
+        draw_row3_panel1(ax1)
+        draw_row3_panel2(ax2)
+        draw_row3_panel3(ax3)
+
+        fig_row.legend(
+            handles=shared_handles,
+            loc="lower center",
+            bbox_to_anchor=(0.505, 0.065),
+            ncol=6,
+            frameon=False,
+            fontsize=5.25,
+            handlelength=0.88,
+            columnspacing=0.50,
+            handletextpad=0.18,
+            labelspacing=0.18
+        )
+
+        name = "Case3_row3_Pareto_layers_CAPR_ranking_shared_colorbar"
+
+    else:
+        raise ValueError("row_id must be 1, 2, or 3.")
+
+    add_row_colorbar(fig_row, row_id)
+
+    if SAVE_FIGURES:
+        save_multi_format(fig_row, name, tight=False)
+
+    plt.show()
+
+
+if EXPORT_ROW_FIGURES:
+    draw_row_figure(1)
+    draw_row_figure(2)
+    draw_row_figure(3)
+
+print(f"\nAll outputs saved to: {OUT_DIR.resolve()}")
+print(f"Integrated figure size: {FIG_WIDTH_CM:.1f} cm × {FIG_HEIGHT_CM:.1f} cm")

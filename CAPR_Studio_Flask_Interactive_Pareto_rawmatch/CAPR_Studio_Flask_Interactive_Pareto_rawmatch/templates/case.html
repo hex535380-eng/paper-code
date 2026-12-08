@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ config.title }}{% endblock %}
+{% block page_title %}{{ config.title }}{% endblock %}
+{% block content %}
+<section class="panel split-panel">
+  <div>
+    <span class="eyebrow">Manuscript reproduction</span>
+    <h2>{{ config.subtitle }}</h2>
+    <p>{{ config.description }}</p>
+    <div class="chips large">
+      {% for con in config.constraints %}<span>{{ con.label }}</span>{% endfor %}
+      <span>{{ config.main_objective.label }} {{ '↑' if config.main_objective.direction == 'max' else '↓' }}</span>
+      <span>{{ config.aux_objective.label }} {{ '↑' if config.aux_objective.direction == 'max' else '↓' }}</span>
+    </div>
+  </div>
+  <form class="run-form" method="post" action="{{ url_for('run_case', case_id=case_id) }}">
+    <label>N_SCAN <input name="n_scan" type="number" value="{{ config.n_scan }}" min="11" step="10"></label>
+    <label>W_LOW <input name="w_low" type="number" value="{{ config.w_low }}" min="0" max="0.49" step="0.01"></label>
+    <label>W_HIGH <input name="w_high" type="number" value="{{ config.w_high }}" min="0.51" max="1" step="0.01"></label>
+    <button class="btn primary full" type="submit">Run CAPR reproduction</button>
+  </form>
+</section>
+
+<section class="grid two-col">
+  <div class="panel">
+    <h3>Case configuration</h3>
+    <div class="config-list">
+      <div><span>Data file</span><b>{{ config.data_path.name }}</b></div>
+      <div><span>Main objective</span><b>{{ config.main_objective.column }} / {{ config.main_objective.direction }}</b></div>
+      <div><span>Auxiliary objective</span><b>{{ config.aux_objective.column }} / {{ config.aux_objective.direction }}</b></div>
+      <div><span>Preference classes</span><b>{{ config.preference_labels.low }}, {{ config.preference_labels.middle }}, {{ config.preference_labels.high }}</b></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>Detected columns</h3>
+    <div class="chips column-chips">{% for col in columns %}<span>{{ col }}</span>{% endfor %}</div>
+  </div>
+</section>
+
+<section class="panel">
+  <h3>Data preview</h3>
+  <div class="table-wrap">{{ preview.to_html(classes='data-table', index=False)|safe }}</div>
+</section>
+{% endblock %}

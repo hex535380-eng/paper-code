@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}CAPR results{% endblock %}
+{% block page_title %}CAPR results{% endblock %}
+{% block content %}
+<section class="panel result-hero">
+  <div>
+    <span class="eyebrow">Run ID: {{ payload.run_id }}</span>
+    <h2>{{ payload.summary.title }}</h2>
+    <p>Results are saved locally. This upgraded gallery integrates the three Pareto benchmark methods—UPF, CPF and Pareto layers—together with the CAPR diagnostics and downloadable publication assets.</p>
+  </div>
+  <div class="hero-actions stacked">
+    {% if payload.zip_file %}<a class="btn primary" href="{{ url_for('download_file', run_id=payload.run_id, filename=payload.zip_file) }}">Download full ZIP</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('runs_archive') }}">Result archive</a>
+  </div>
+</section>
+
+<section class="metric-grid metric-grid-wide">
+  <div class="metric"><span>Total</span><b>{{ payload.summary.n_total }}</b></div>
+  <div class="metric"><span>Feasible</span><b>{{ payload.summary.n_feasible }}</b><small>{{ '%.1f'|format(payload.summary.feasible_ratio*100) }}%</small></div>
+  <div class="metric"><span>UPF size</span><b>{{ payload.summary.upf_size }}</b></div>
+  <div class="metric"><span>UPF feasible</span><b>{{ payload.summary.upf_feasible }}</b><small>{{ '%.1f'|format(payload.summary.upf_feasible_ratio*100) }}%</small></div>
+  <div class="metric"><span>CPF size</span><b>{{ payload.summary.cpf_size }}</b></div>
+  <div class="metric"><span>CAPR top-k</span><b>{{ payload.summary.capr_topk }}</b></div>
+  <div class="metric"><span>CPF∩CAPR</span><b>{{ payload.summary.overlap }}</b><small>J={{ '%.2f'|format(payload.summary.jaccard) }}</small></div>
+  <div class="metric"><span>Layers</span><b>{{ payload.summary.n_layers }}</b></div>
+</section>
+
+<section class="grid two-col benchmark-cards">
+  <div class="panel benchmark-panel">
+    <span class="eyebrow">Pareto benchmark</span>
+    <h3>Integrated methods</h3>
+    <div class="mini-metric-list">
+      <div><span>UPF ∩ CPF</span><b>{{ payload.summary.upf_cpf_overlap }}</b><small>J={{ '%.2f'|format(payload.summary.upf_cpf_jaccard) }}</small></div>
+      <div><span>UPF ∩ CAPR</span><b>{{ payload.summary.upf_capr_overlap }}</b><small>J={{ '%.2f'|format(payload.summary.upf_capr_jaccard) }}</small></div>
+      <div><span>Mean rank stability</span><b>{{ '%.2f'|format(payload.summary.mean_rank_stability or 0) }}</b><small>Sensitivity module</small></div>
+    </div>
+  </div>
+  <div class="panel benchmark-panel">
+    <span class="eyebrow">Preference summary</span>
+    <h3>Representative weights</h3>
+    <pre class="json-block compact-json">{{ payload.summary.class_rep_weights | tojson(indent=2) }}</pre>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="section-title">
+    <div>
+      <span class="eyebrow">Interactive gallery</span>
+      <h3>Figures</h3>
+      <p class="small-muted">Use the category chips or the search box to focus on Pareto or CAPR outputs.</p>
+    </div>
+    <div class="gallery-tools gallery-tools-inline">
+      <div class="gallery-tabs" id="galleryTabs">
+        <button class="tab-btn active" type="button" data-category="all">All</button>
+        <button class="tab-btn" type="button" data-category="pareto">Pareto benchmark</button>
+        <button class="tab-btn" type="button" data-category="capr">CAPR analysis</button>
+        <button class="tab-btn" type="button" data-category="other">Other</button>
+      </div>
+      <input id="figureFilter" type="search" placeholder="Filter figures by title...">
+    </div>
+  </div>
+  <div class="figure-grid" id="figureGrid">
+    {% for item in gallery_items %}
+    <figure class="figure-card" data-name="{{ (item.title ~ ' ' ~ item.file)|lower }}" data-category="{{ item.category }}">
+      <button class="image-button" type="button" data-img="{{ item.img_url }}" data-title="{{ item.title }}">
+        <img src="{{ item.img_url }}" alt="{{ item.title }}">
+      </button>
+      <div class="figure-badge-row">
+        <span class="figure-badge {{ item.category }}">{{ item.category }}</span>
+        <span class="figure-file">{{ item.file }}</span>
+      </div>
+      <figcaption>{{ item.title }}</figcaption>
+      <p class="figure-summary">{{ item.summary }}</p>
+      <div class="figure-actions">
+        <button class="btn small view-figure" type="button" data-img="{{ item.img_url }}" data-title="{{ item.title }}">Display</button>
+        <a class="btn small" target="_blank" href="{{ item.img_url }}">Open</a>
+        <a class="btn small" href="{{ item.png_url }}">PNG</a>
+        {% if item.pdf_url %}<a class="btn small" href="{{ item.pdf_url }}">PDF</a>{% endif %}
+        {% if item.svg_url %}<a class="btn small" href="{{ item.svg_url }}">SVG</a>{% endif %}
+        {% if item.tiff_url %}<a class="btn small" href="{{ item.tiff_url }}">TIFF</a>{% endif %}
+      </div>
+    </figure>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="grid two-col">
+  <div class="panel">
+    <h3>Tables</h3>
+    <ul class="file-list">
+      {% for f in csvs %}<li><a href="{{ url_for('download_file', run_id=payload.run_id, filename=f) }}">{{ f }}</a></li>{% endfor %}
+    </ul>
+  </div>
+  <div class="panel">
+    <h3>Vector / high-resolution figures</h3>
+    <ul class="file-list">
+      {% for f in vectors %}<li><a href="{{ url_for('download_file', run_id=payload.run_id, filename=f) }}">{{ f }}</a></li>{% endfor %}
+    </ul>
+  </div>
+</section>
+
+<div class="modal" id="figureModal" aria-hidden="true">
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-card">
+    <div class="modal-top">
+      <b id="modalTitle">Figure</b>
+      <button class="remove-btn" type="button" data-close-modal>×</button>
+    </div>
+    <img id="modalImage" src="" alt="Selected figure">
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,1717 @@
+# -*- coding: utf-8 -*-
+"""
+Case 2 | Clean final CPF-CAPR figure
+====================================
+Directly paste into one Jupyter cell.
+
+Input:
+    TATB_deduplicated.csv
+    or TATB_deduplicated(2).csv
+
+Required columns:
+    NAME, density, SI, MPS, SMILES, SAScore
+
+Hard constraints:
+    MPS >= 1.8 Å
+    SI  <= 0.002
+
+Soft objectives:
+    density: higher is better
+    SAScore: lower is better
+
+Figure panels:
+    a. Zoomed CPF-CAPR selection map
+    b. Preference-boundary robustness
+    c. Stable preference residence
+    d. All Pareto layers under CAPR preference classes
+    e. Pareto layer × CAPR preference matrix
+    f. Preference fingerprint heatmap
+"""
+
+import warnings
+warnings.filterwarnings("ignore")
+
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+import matplotlib.font_manager as fm
+
+from matplotlib.lines import Line2D
+from matplotlib.patches import Rectangle
+from matplotlib import patheffects as pe
+from matplotlib.colors import LinearSegmentedColormap, Normalize
+from matplotlib.cm import ScalarMappable
+from matplotlib.ticker import MaxNLocator
+
+from scipy.stats import pearsonr, spearmanr
+
+
+# ============================================================
+# 1. User settings
+# ============================================================
+
+POSSIBLE_CSV = [
+    Path("TATB_deduplicated.csv"),
+    Path("TATB_deduplicated(2).csv"),
+    Path("/mnt/data/TATB_deduplicated.csv"),
+    Path("/mnt/data/TATB_deduplicated(2).csv"),
+]
+
+CSV_PATH = None
+for p in POSSIBLE_CSV:
+    if p.exists():
+        CSV_PATH = p
+        break
+
+if CSV_PATH is None:
+    raise FileNotFoundError(
+        "Cannot find TATB_deduplicated.csv or TATB_deduplicated(2).csv."
+    )
+
+OUT_DIR = Path("Case2_CPF_CAPR_Final_Clean_AllParetoLayers_v7_asymmetric_column_spacing")
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+MPS_THRESHOLD = 1.8
+SI_THRESHOLD = 0.002
+
+N_SCAN = 501
+W_LOW = 0.33
+W_HIGH = 0.67
+
+TOP_LAYERS_SHOW = 5
+MAX_BARCODE_ITEMS = 9
+
+DPI = 600
+MAIN_FIGSIZE = (18.8, 12.25)  # optimized for final placement at 17 cm width
+SHOW_PANEL_LABELS = False
+
+SAVE_FIGURES = True
+SAVE_TABLES = True
+
+SENS_W_LOW_GRID = np.round(np.linspace(0.25, 0.45, 41), 3)
+
+
+# ============================================================
+# 2. Style
+# ============================================================
+
+available_fonts = {f.name for f in fm.fontManager.ttflist}
+FONT_FAMILY = "Arial" if "Arial" in available_fonts else "DejaVu Sans"
+
+mpl.rcParams.update({
+    "font.family": FONT_FAMILY,
+    "font.size": 17.0,
+
+    "axes.labelsize": 20.5,
+    "axes.titlesize": 19.2,
+    "xtick.labelsize": 16.8,
+    "ytick.labelsize": 16.8,
+    "legend.fontsize": 13.0,
+
+    "axes.linewidth": 1.25,
+    "axes.edgecolor": "black",
+    "axes.labelcolor": "black",
+    "axes.titlecolor": "black",
+
+    "xtick.color": "black",
+    "ytick.color": "black",
+    "text.color": "black",
+
+    "xtick.direction": "in",
+    "ytick.direction": "in",
+    "xtick.top": False,
+    "ytick.right": False,
+
+    "figure.facecolor": "white",
+    "axes.facecolor": "white",
+    "savefig.facecolor": "white",
+
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+
+    "figure.dpi": 300,
+    "savefig.dpi": DPI,
+})
+
+COL = {
+    "black": "#111111",
+    "grey0": "#FBFBF8",
+    "grey1": "#F0F0EC",
+    "grey2": "#DDE2E5",
+    "grey3": "#A3ABB2",
+    "grey4": "#66717C",
+
+    # High-contrast, colorblind-friendly preference colors
+    "blue": "#0072B2",
+    "blue_dark": "#00517F",
+    "blue_light": "#8EC1DA",
+    "blue_pale": "#E8F3F8",
+
+    "green": "#009E73",
+    "green_dark": "#006B4F",
+    "green_light": "#8FD3BF",
+    "green_pale": "#E7F5F0",
+
+    "orange": "#D55E00",
+    "orange_dark": "#9B4300",
+    "orange_light": "#EAA77A",
+    "orange_pale": "#F8EDE6",
+
+    "gold": "#D5A11E",
+    "gold_pale": "#FFF5D2",
+    "purple": "#6D65A8",
+
+    # Pareto layer lines: neutral greys so they do not compete with preference colours
+    "layer2": "#5A5A5A",
+    "layer_mid": "#8A8A8A",
+    "layer_light": "#B6B6B6",
+}
+
+CLASS_ORDER = [
+    "SAScore_preferred",
+    "balance",
+    "density_preferred"
+]
+
+CLASS_LABELS = {
+    "SAScore_preferred": "SAS preferred",
+    "balance": "Balanced",
+    "density_preferred": "Density preferred",
+}
+
+CLASS_SHORT = {
+    "SAScore_preferred": "SAS",
+    "balance": "Balance",
+    "density_preferred": "Density",
+}
+
+CLASS_COLORS = {
+    "SAScore_preferred": COL["blue"],
+    "balance": COL["green"],
+    "density_preferred": COL["orange"],
+}
+
+CLASS_DARK = {
+    "SAScore_preferred": COL["blue_dark"],
+    "balance": COL["green_dark"],
+    "density_preferred": COL["orange_dark"],
+}
+
+CLASS_PALE = {
+    "SAScore_preferred": COL["blue_pale"],
+    "balance": COL["green_pale"],
+    "density_preferred": COL["orange_pale"],
+}
+
+CMAP_MATRIX = LinearSegmentedColormap.from_list(
+    "matrix_soft",
+    ["#FBFBF8", "#EEF4F1", "#D9E8DF", "#A9C9BA", "#6D9B86"]
+)
+
+CMAP_HEAT = LinearSegmentedColormap.from_list(
+    "fingerprint_heat",
+    ["#FBFBF8", "#EEF4F1", "#D9E8DF", "#A9C9BA", "#6D9B86"]
+)
+
+CMAP_LAYER_LINES = LinearSegmentedColormap.from_list(
+    "pareto_layer_lines",
+    ["#4F4F4F", "#727272", "#969696", "#B8B8B8", "#D0D0D0"]
+)
+
+
+# ============================================================
+# 3. Helper functions
+# ============================================================
+
+def save_multi_format(fig, name, out_dir=OUT_DIR, dpi=DPI):
+    for ext in ["png", "pdf", "svg", "tiff"]:
+        fig.savefig(
+            out_dir / f"{name}.{ext}",
+            dpi=dpi,
+            bbox_inches="tight",
+            pad_inches=0.035
+        )
+
+
+def boxed_axis(ax, x_ticks=3, y_ticks=3, grid=True):
+    for sp in ax.spines.values():
+        sp.set_visible(True)
+        sp.set_linewidth(1.25)
+        sp.set_color("black")
+
+    ax.tick_params(
+        axis="both",
+        which="both",
+        direction="in",
+        length=5.0,
+        width=1.15,
+        top=False,
+        right=False,
+        colors="black",
+        labelcolor="black"
+    )
+
+    if x_ticks is not None:
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=x_ticks))
+    if y_ticks is not None:
+        ax.yaxis.set_major_locator(MaxNLocator(nbins=y_ticks))
+
+    if grid:
+        ax.grid(True, ls="--", lw=0.52, alpha=0.15, zorder=0)
+    else:
+        ax.grid(False)
+
+
+def panel_label(ax, label, x=-0.12, y=1.06):
+    if not SHOW_PANEL_LABELS:
+        return
+    ax.text(
+        x, y, label,
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=26.0,
+        fontweight="bold",
+        color="black"
+    )
+
+
+def safe_label(s, max_len=9):
+    s = str(s).replace("_", "-")
+    return s if len(s) <= max_len else s[:max_len]
+
+
+def nice_pad_lim(x, pad=0.055):
+    x = np.asarray(x, dtype=float)
+    lo, hi = np.nanmin(x), np.nanmax(x)
+    if hi <= lo:
+        return lo - 1, hi + 1
+    d = hi - lo
+    return lo - pad * d, hi + pad * d
+
+
+def robust_norm_max(x, q_low=0.05, q_high=0.95):
+    x = np.asarray(x, dtype=float)
+    lo = np.nanquantile(x, q_low)
+    hi = np.nanquantile(x, q_high)
+
+    if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
+        lo, hi = np.nanmin(x), np.nanmax(x)
+
+    if hi <= lo:
+        return np.zeros_like(x)
+
+    return np.clip((x - lo) / (hi - lo), 0, 1)
+
+
+def robust_norm_min(x, q_low=0.05, q_high=0.95):
+    x = np.asarray(x, dtype=float)
+    lo = np.nanquantile(x, q_low)
+    hi = np.nanquantile(x, q_high)
+
+    if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
+        lo, hi = np.nanmin(x), np.nanmax(x)
+
+    if hi <= lo:
+        return np.zeros_like(x)
+
+    return np.clip((hi - x) / (hi - lo), 0, 1)
+
+
+def norm01(x, higher_is_better=True):
+    x = np.asarray(x, dtype=float)
+    lo = np.nanmin(x)
+    hi = np.nanmax(x)
+
+    if not np.isfinite(lo) or not np.isfinite(hi) or hi <= lo:
+        return np.zeros_like(x)
+
+    z = (x - lo) / (hi - lo)
+    return z if higher_is_better else 1 - z
+
+
+def safe_pearson(x, y):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if len(x) < 3 or np.nanstd(x) == 0 or np.nanstd(y) == 0:
+        return np.nan
+    return pearsonr(x, y)[0]
+
+
+def safe_spearman(x, y):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if len(x) < 3 or np.nanstd(x) == 0 or np.nanstd(y) == 0:
+        return np.nan
+    return spearmanr(x, y)[0]
+
+
+def pareto_layer_line_color(layer, max_layer):
+    """
+    Layer 1 is black.
+    Layers 2-n are blue-grey and visible enough for publication figures.
+    """
+    if layer == 1:
+        return COL["black"]
+
+    if max_layer <= 2:
+        return COL["layer2"]
+
+    t = (layer - 2) / max(1, max_layer - 2)
+    return CMAP_LAYER_LINES(np.clip(t, 0, 1))
+
+
+def pareto_layer_line_width(layer):
+    if layer == 1:
+        return 2.20
+    if layer == 2:
+        return 1.45
+    return 1.05
+
+
+def pareto_layer_alpha(layer):
+    if layer == 1:
+        return 0.98
+    if layer == 2:
+        return 0.86
+    if layer == 3:
+        return 0.78
+    return 0.66
+
+
+# ============================================================
+# 4. Pareto functions
+# ============================================================
+
+def pareto_mask_2d_minmax(df, x_col="SAScore", y_col="density", eps=1e-12):
+    """
+    Minimize x_col, maximize y_col.
+    """
+    tmp = df[[x_col, y_col]].copy()
+    tmp["_pos"] = np.arange(len(tmp))
+
+    tmp = tmp.sort_values(
+        [x_col, y_col],
+        ascending=[True, False],
+        kind="mergesort"
+    )
+
+    keep_sorted = np.zeros(len(tmp), dtype=bool)
+    best_y = -np.inf
+
+    for k, (_, row) in enumerate(tmp.iterrows()):
+        y = float(row[y_col])
+        if y > best_y + eps:
+            keep_sorted[k] = True
+            best_y = y
+
+    out = np.zeros(len(df), dtype=bool)
+    out[tmp.loc[keep_sorted, "_pos"].astype(int).values] = True
+    return out
+
+
+def pareto_layers_2d(df, x_col="SAScore", y_col="density"):
+    temp = df.reset_index(drop=True).copy()
+    active = np.ones(len(temp), dtype=bool)
+    layers = np.zeros(len(temp), dtype=int)
+    layer_id = 1
+
+    while active.any():
+        idx = np.where(active)[0]
+        cur = temp.loc[idx].reset_index(drop=True)
+
+        pf = pareto_mask_2d_minmax(cur, x_col=x_col, y_col=y_col)
+        members = idx[pf]
+
+        layers[members] = layer_id
+        active[members] = False
+        layer_id += 1
+
+    return layers
+
+
+def largest_contiguous_segment(values, step):
+    values = np.asarray(values, dtype=float)
+
+    if len(values) == 0:
+        return np.nan, np.nan, 0
+
+    if len(values) == 1:
+        return values[0], values[0], 1
+
+    best_a, best_b, best_len = values[0], values[0], 1
+    cur_a, cur_b, cur_len = values[0], values[0], 1
+
+    for prev, cur in zip(values[:-1], values[1:]):
+        if abs(cur - prev - step) <= step * 1.5:
+            cur_b = cur
+            cur_len += 1
+        else:
+            if cur_len > best_len:
+                best_a, best_b, best_len = cur_a, cur_b, cur_len
+            cur_a, cur_b, cur_len = cur, cur, 1
+
+    if cur_len > best_len:
+        best_a, best_b, best_len = cur_a, cur_b, cur_len
+
+    return best_a, best_b, best_len
+
+
+def label_by_weight(w, w_low=W_LOW, w_high=W_HIGH):
+    if w <= w_low:
+        return "SAScore_preferred"
+    if w >= w_high:
+        return "density_preferred"
+    return "balance"
+
+
+# ============================================================
+# 5. Load data
+# ============================================================
+
+def load_case2_data(path):
+    df = pd.read_csv(path)
+
+    rename = {}
+    for c in df.columns:
+        lc = c.lower().strip()
+
+        if lc in ["rho", "density_g_cm3", "density(g/cm3)", "density"]:
+            rename[c] = "density"
+        elif lc in ["sa_score", "sas", "synthetic_accessibility", "sascore"]:
+            rename[c] = "SAScore"
+        elif lc == "name":
+            rename[c] = "NAME"
+        elif lc == "smiles":
+            rename[c] = "SMILES"
+        elif lc == "mps":
+            rename[c] = "MPS"
+        elif lc == "si":
+            rename[c] = "SI"
+
+    df = df.rename(columns=rename).copy()
+
+    required = ["NAME", "density", "SI", "MPS", "SMILES", "SAScore"]
+    missing = [c for c in required if c not in df.columns]
+
+    if missing:
+        raise ValueError(
+            f"Missing columns: {missing}\nCurrent columns: {df.columns.tolist()}"
+        )
+
+    for c in ["density", "SI", "MPS", "SAScore"]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+
+    df = df.dropna(subset=required).reset_index(drop=True)
+    df["NAME"] = df["NAME"].astype(str)
+    df["SMILES"] = df["SMILES"].astype(str)
+    df["uid"] = np.arange(len(df), dtype=int)
+
+    return df
+
+
+# ============================================================
+# 6. CAPR core
+# ============================================================
+
+def rank_desc_with_tiebreak(feasible, score):
+    score = np.asarray(score, dtype=float)
+
+    order = np.lexsort((
+        feasible["SAScore"].to_numpy(),
+        -feasible["density"].to_numpy(),
+        -score
+    ))
+
+    ranks = np.empty(len(feasible), dtype=int)
+    ranks[order] = np.arange(1, len(feasible) + 1)
+
+    return ranks, order
+
+
+def run_case2_capr(df):
+    data = df.copy()
+
+    data["feasible"] = (
+        (data["MPS"] >= MPS_THRESHOLD) &
+        (data["SI"] <= SI_THRESHOLD)
+    )
+
+    feasible = data.loc[data["feasible"]].copy().reset_index(drop=True)
+
+    if feasible.empty:
+        raise ValueError("No samples satisfy the structural constraints.")
+
+    feasible["CPF"] = pareto_mask_2d_minmax(
+        feasible,
+        x_col="SAScore",
+        y_col="density"
+    )
+
+    top_k = max(1, int(feasible["CPF"].sum()))
+
+    feasible["z_density"] = robust_norm_max(feasible["density"])
+    feasible["z_SAS"] = robust_norm_min(feasible["SAScore"])
+    feasible["z_MPS"] = robust_norm_max(feasible["MPS"])
+    feasible["z_SI"] = robust_norm_min(feasible["SI"])
+
+    weights = np.linspace(0, 1, N_SCAN)
+    step = weights[1] - weights[0] if len(weights) > 1 else 1.0
+
+    score_matrix = (
+        weights.reshape(1, -1) * feasible["z_density"].to_numpy().reshape(-1, 1)
+        + (1 - weights.reshape(1, -1)) * feasible["z_SAS"].to_numpy().reshape(-1, 1)
+    )
+
+    rank_matrix = np.zeros_like(score_matrix, dtype=int)
+
+    for j in range(N_SCAN):
+        ranks, _ = rank_desc_with_tiebreak(feasible, score_matrix[:, j])
+        rank_matrix[:, j] = ranks
+
+    top_mask = rank_matrix <= top_k
+
+    starts, ends, lens = [], [], []
+    rep_weights, best_weights, best_ranks = [], [], []
+
+    for i in range(len(feasible)):
+        active_w = weights[top_mask[i]]
+
+        if len(active_w) == 0:
+            bw = weights[int(np.argmin(rank_matrix[i]))]
+            a, b, n, rep_w = np.nan, np.nan, 0, bw
+        else:
+            a, b, n = largest_contiguous_segment(active_w, step)
+            rep_w = (a + b) / 2
+            bw = weights[int(np.argmin(rank_matrix[i]))]
+
+        starts.append(a)
+        ends.append(b)
+        lens.append(n)
+        rep_weights.append(rep_w)
+        best_weights.append(bw)
+        best_ranks.append(int(rank_matrix[i].min()))
+
+    feasible["dominant_interval_start"] = starts
+    feasible["dominant_interval_end"] = ends
+    feasible["dominant_interval_len"] = lens
+    feasible["representative_weight"] = rep_weights
+    feasible["best_weight"] = best_weights
+    feasible["best_rank"] = best_ranks
+
+    feasible["capr_label"] = feasible["representative_weight"].apply(
+        lambda w: label_by_weight(w, W_LOW, W_HIGH)
+    )
+
+    default_w = {
+        "SAScore_preferred": 0.20,
+        "balance": 0.50,
+        "density_preferred": 0.80
+    }
+
+    class_rep = {}
+
+    for lab in CLASS_ORDER:
+        sub = feasible.loc[feasible["capr_label"] == lab]
+        if len(sub):
+            class_rep[lab] = float(np.nanmedian(sub["representative_weight"]))
+        else:
+            class_rep[lab] = default_w[lab]
+
+    feasible["class_rep_weight"] = feasible["capr_label"].map(class_rep)
+
+    feasible["capr_score"] = (
+        feasible["class_rep_weight"] * feasible["z_density"] +
+        (1 - feasible["class_rep_weight"]) * feasible["z_SAS"]
+    )
+
+    feasible["u_density"] = norm01(feasible["density"], True)
+    feasible["u_SAScore"] = norm01(feasible["SAScore"], False)
+    feasible["u_MPS"] = norm01(feasible["MPS"], True)
+    feasible["u_SI"] = norm01(feasible["SI"], False)
+    feasible["u_capr_score"] = norm01(feasible["capr_score"], True)
+
+    feasible["pareto_layer"] = pareto_layers_2d(
+        feasible,
+        x_col="SAScore",
+        y_col="density"
+    )
+
+    ranked_pieces = []
+
+    for lab in CLASS_ORDER:
+        sub = feasible.loc[feasible["capr_label"] == lab].copy()
+
+        if sub.empty:
+            continue
+
+        if lab == "SAScore_preferred":
+            sub = sub.sort_values(
+                ["capr_score", "SAScore", "density"],
+                ascending=[False, True, False]
+            )
+
+        elif lab == "density_preferred":
+            sub = sub.sort_values(
+                ["capr_score", "density", "SAScore"],
+                ascending=[False, False, True]
+            )
+
+        else:
+            sub["balance_min_norm"] = sub[["z_density", "z_SAS"]].min(axis=1)
+            sub = sub.sort_values(
+                ["capr_score", "balance_min_norm", "density", "SAScore"],
+                ascending=[False, False, False, True]
+            )
+
+        sub["class_rank"] = np.arange(1, len(sub) + 1)
+        ranked_pieces.append(sub)
+
+    ranked = pd.concat(ranked_pieces, ignore_index=True) if ranked_pieces else feasible.copy()
+
+    top_capr = feasible.sort_values(
+        ["capr_score", "density", "SAScore"],
+        ascending=[False, False, True]
+    ).head(top_k).copy()
+
+    feasible["CAPR_topk"] = feasible["uid"].isin(top_capr["uid"])
+    top_capr = feasible.loc[feasible["CAPR_topk"]].copy()
+
+    cpf_set_local = set(feasible.loc[feasible["CPF"], "uid"].astype(int))
+
+    scan_records = []
+    for j, w in enumerate(weights):
+        top_idx = np.where(rank_matrix[:, j] <= top_k)[0]
+        top_sub = feasible.iloc[top_idx]
+        top_set = set(top_sub["uid"].astype(int))
+        union = top_set | cpf_set_local
+
+        scan_records.append({
+            "w": float(w),
+            "cpf_overlap_ratio": len(top_set & cpf_set_local) / max(1, top_k),
+            "cpf_jaccard": len(top_set & cpf_set_local) / max(1, len(union)),
+            "mean_density": float(top_sub["density"].mean()),
+            "mean_SAScore": float(top_sub["SAScore"].mean())
+        })
+
+    scan_df = pd.DataFrame(scan_records)
+
+    return (
+        data,
+        feasible,
+        ranked,
+        top_capr,
+        scan_df,
+        weights,
+        rank_matrix,
+        top_mask,
+        top_k,
+        class_rep
+    )
+
+
+def recompute_capr_given_boundaries(feasible, top_k, w_low, w_high):
+    temp = feasible.copy()
+
+    temp["tmp_label"] = temp["representative_weight"].apply(
+        lambda w: label_by_weight(w, w_low, w_high)
+    )
+
+    default_w = {
+        "SAScore_preferred": 0.20,
+        "balance": 0.50,
+        "density_preferred": 0.80
+    }
+
+    class_rep = {}
+    for lab in CLASS_ORDER:
+        sub = temp.loc[temp["tmp_label"] == lab]
+        if len(sub):
+            class_rep[lab] = float(np.nanmedian(sub["representative_weight"]))
+        else:
+            class_rep[lab] = default_w[lab]
+
+    temp["tmp_class_w"] = temp["tmp_label"].map(class_rep)
+    temp["tmp_score"] = (
+        temp["tmp_class_w"] * temp["z_density"] +
+        (1 - temp["tmp_class_w"]) * temp["z_SAS"]
+    )
+
+    temp["tmp_rank"], _ = rank_desc_with_tiebreak(temp, temp["tmp_score"])
+
+    top = temp.sort_values(
+        ["tmp_score", "density", "SAScore"],
+        ascending=[False, False, True]
+    ).head(top_k).copy()
+
+    top_set = set(top["uid"].astype(int))
+
+    return temp, top, top_set, class_rep
+
+
+def compute_sensitivity(feasible, default_capr_set, top_k):
+    base_labels = feasible["capr_label"].astype(str).to_numpy()
+    base_score = feasible["capr_score"].to_numpy()
+    base_rank, _ = rank_desc_with_tiebreak(feasible, base_score)
+
+    records = []
+
+    for w_low in SENS_W_LOW_GRID:
+        w_high = 1.0 - w_low
+
+        temp, top, top_set, _ = recompute_capr_given_boundaries(
+            feasible, top_k=top_k, w_low=w_low, w_high=w_high
+        )
+
+        tmp_labels = temp["tmp_label"].astype(str).to_numpy()
+        tmp_rank = temp["tmp_rank"].to_numpy()
+
+        union_default = top_set | default_capr_set
+
+        overlap_default = len(top_set & default_capr_set) / max(1, top_k)
+        jaccard_default = len(top_set & default_capr_set) / max(1, len(union_default))
+        class_consistency = float(np.mean(tmp_labels == base_labels))
+        rank_spearman = safe_spearman(base_rank, tmp_rank)
+
+        records.append({
+            "W_LOW": float(w_low),
+            "W_HIGH": float(w_high),
+            "topk_overlap_ratio": float(overlap_default),
+            "topk_jaccard_vs_default": float(jaccard_default),
+            "class_consistency": float(class_consistency),
+            "rank_spearman": float(rank_spearman) if np.isfinite(rank_spearman) else np.nan,
+        })
+
+    return pd.DataFrame(records)
+
+
+# ============================================================
+# 7. Run analysis
+# ============================================================
+
+data_df = load_case2_data(CSV_PATH)
+
+(
+    data_df,
+    feasible_df,
+    ranked_df,
+    capr_top_df,
+    scan_df,
+    weights,
+    rank_matrix,
+    top_mask,
+    EFFECTIVE_TOP_K,
+    class_rep_weights
+) = run_case2_capr(data_df)
+
+upf_df = data_df.loc[
+    pareto_mask_2d_minmax(data_df, "SAScore", "density")
+].copy()
+
+cpf_set = set(feasible_df.loc[feasible_df["CPF"], "uid"].astype(int))
+capr_set = set(capr_top_df["uid"].astype(int))
+
+overlap_set = cpf_set & capr_set
+cpf_only_set = cpf_set - capr_set
+capr_only_set = capr_set - cpf_set
+
+r_all_p = safe_pearson(data_df["density"], data_df["SAScore"])
+r_all_s = safe_spearman(data_df["density"], data_df["SAScore"])
+r_feas_p = safe_pearson(feasible_df["density"], feasible_df["SAScore"])
+r_feas_s = safe_spearman(feasible_df["density"], feasible_df["SAScore"])
+
+def layer_display(layer):
+    layer = int(layer)
+    return f"L{layer}" if layer <= TOP_LAYERS_SHOW else f"L>{TOP_LAYERS_SHOW}"
+
+feasible_df["layer_display"] = feasible_df["pareto_layer"].apply(layer_display)
+
+LAYER_ORDER = [f"L{i}" for i in range(1, TOP_LAYERS_SHOW + 1)]
+if (feasible_df["pareto_layer"] > TOP_LAYERS_SHOW).any():
+    LAYER_ORDER.append(f"L>{TOP_LAYERS_SHOW}")
+
+ALL_PARETO_LAYERS = sorted(feasible_df["pareto_layer"].dropna().astype(int).unique())
+MAX_PARETO_LAYER = int(max(ALL_PARETO_LAYERS))
+
+PROFILE_METRICS = [
+    ("u_density", "Density"),
+    ("u_SAScore", "SAS"),
+    ("u_MPS", "MPS"),
+    ("u_SI", "SI"),
+    ("u_capr_score", "CAPR")
+]
+
+sensitivity_df = compute_sensitivity(
+    feasible=feasible_df,
+    default_capr_set=capr_set,
+    top_k=EFFECTIVE_TOP_K
+)
+
+FULL_XLIM = nice_pad_lim(feasible_df["SAScore"], pad=0.06)
+FULL_YLIM = nice_pad_lim(feasible_df["density"], pad=0.07)
+
+selection_union_df = feasible_df.loc[feasible_df["uid"].isin(cpf_set | capr_set)].copy()
+ZOOM_XLIM = nice_pad_lim(selection_union_df["SAScore"], pad=0.20)
+ZOOM_YLIM = nice_pad_lim(selection_union_df["density"], pad=0.20)
+
+ZOOM_XLIM = (max(0, ZOOM_XLIM[0]), ZOOM_XLIM[1])
+ZOOM_YLIM = (max(0, ZOOM_YLIM[0]), ZOOM_YLIM[1])
+
+if SAVE_TABLES:
+    feasible_df.to_csv(OUT_DIR / "case2_feasible_CAPR_CPF_results.csv", index=False)
+    ranked_df.to_csv(OUT_DIR / "case2_CAPR_ranked_by_preference.csv", index=False)
+    capr_top_df.to_csv(OUT_DIR / "case2_CAPR_topk.csv", index=False)
+    scan_df.to_csv(OUT_DIR / "case2_CAPR_weight_scan.csv", index=False)
+    sensitivity_df.to_csv(OUT_DIR / "case2_CAPR_boundary_sensitivity.csv", index=False)
+
+print("================ Case 2 diagnostics ================")
+print(f"Input file: {CSV_PATH}")
+print(f"Valid samples: {len(data_df)}")
+print(f"Structural feasible samples: {len(feasible_df)} ({len(feasible_df) / len(data_df) * 100:.2f}%)")
+print(f"Constraints: MPS >= {MPS_THRESHOLD}, SI <= {SI_THRESHOLD}")
+print(f"All-data UPF size: {len(upf_df)}, UPF feasible: {int(upf_df['feasible'].sum())}")
+print(f"CPF size in feasible domain: {len(cpf_set)}")
+print(f"Effective CAPR top-k: {EFFECTIVE_TOP_K}")
+print(f"CPF-only / overlap / CAPR-only: {len(cpf_only_set)} / {len(overlap_set)} / {len(capr_only_set)}")
+print(f"CPF-CAPR Jaccard: {len(overlap_set) / max(1, len(cpf_set | capr_set)):.3f}")
+print(f"Density-SAScore Pearson all/feasible: {r_all_p:.3f} / {r_feas_p:.3f}")
+print(f"Density-SAScore Spearman all/feasible: {r_all_s:.3f} / {r_feas_s:.3f}")
+print("Representative weights:", {k: round(v, 3) for k, v in class_rep_weights.items()})
+print(f"Total Pareto layers in feasible domain: {MAX_PARETO_LAYER}")
+print("====================================================")
+
+
+# ============================================================
+# 8. Plot functions
+# ============================================================
+
+def plot_a(ax):
+    bg = feasible_df.loc[
+        (feasible_df["SAScore"] >= ZOOM_XLIM[0]) &
+        (feasible_df["SAScore"] <= ZOOM_XLIM[1]) &
+        (feasible_df["density"] >= ZOOM_YLIM[0]) &
+        (feasible_df["density"] <= ZOOM_YLIM[1])
+    ].copy()
+
+    ax.scatter(
+        bg["SAScore"],
+        bg["density"],
+        s=30,
+        color=COL["grey2"],
+        alpha=0.30,
+        edgecolor="white",
+        linewidth=0.18,
+        zorder=1
+    )
+
+    cpf = feasible_df.loc[feasible_df["CPF"]].sort_values("SAScore")
+
+    ax.plot(
+        cpf["SAScore"],
+        cpf["density"],
+        color=COL["black"],
+        lw=2.45,
+        zorder=5,
+        path_effects=[
+            pe.Stroke(linewidth=3.4, foreground="white"),
+            pe.Normal()
+        ]
+    )
+
+    ax.scatter(
+        cpf["SAScore"],
+        cpf["density"],
+        s=62,
+        color=COL["black"],
+        edgecolor="white",
+        linewidth=0.45,
+        zorder=6
+    )
+
+    # CAPR top-k: use one unified orange ring to match the legend
+    if len(capr_top_df):
+        ax.scatter(
+            capr_top_df["SAScore"],
+            capr_top_df["density"],
+            s=160,
+            facecolor="none",
+            edgecolor=COL["orange"],
+            linewidth=1.95,
+            zorder=7
+        )
+
+        ax.scatter(
+            capr_top_df["SAScore"],
+            capr_top_df["density"],
+            s=36,
+            color=COL["orange"],
+            edgecolor="white",
+            linewidth=0.35,
+            zorder=8
+        )
+
+    if overlap_set:
+        sub = feasible_df.loc[feasible_df["uid"].isin(overlap_set)]
+        ax.scatter(
+            sub["SAScore"],
+            sub["density"],
+            marker="*",
+            s=210,
+            color=COL["gold"],
+            edgecolor=COL["black"],
+            linewidth=0.62,
+            zorder=9
+        )
+
+    jacc = len(overlap_set) / max(1, len(cpf_set | capr_set))
+    txt = f"CPF n={len(cpf_set)} | CAPR top-{EFFECTIVE_TOP_K}\nOverlap n={len(overlap_set)} | Jaccard={jacc:.2f}"
+
+    ax.text(
+        0.04, 0.965, txt,
+        transform=ax.transAxes,
+        ha="left", va="top",
+        fontsize=13.0,
+        bbox=dict(
+            boxstyle="round,pad=0.30,rounding_size=0.03",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.8,
+            alpha=0.95
+        ),
+        zorder=20
+    )
+
+    ax.set_xlabel("SAScore")
+    ax.set_ylabel(r"Density, $\rho$ (g cm$^{-3}$)")
+
+    ax.set_xlim(ZOOM_XLIM)
+    ax.set_ylim(ZOOM_YLIM)
+
+    boxed_axis(ax, x_ticks=3, y_ticks=3, grid=True)
+
+    handles = [
+        Line2D([], [], marker="o", ls="", ms=5.7,
+               mfc=COL["grey2"], mec="white", label="Feasible"),
+        Line2D([], [], marker="o", ls="-", lw=1.9, ms=5.4,
+               color=COL["black"], mfc=COL["black"], mec="white", label="CPF"),
+        Line2D([], [], marker="o", ls="", ms=6.2,
+               mfc="none", mec=COL["orange"], mew=1.65, label="CAPR top-k"),
+        Line2D([], [], marker="*", ls="", ms=8.0,
+               mfc=COL["gold"], mec=COL["black"], label="CPF ∩ CAPR")
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="lower right",
+        frameon=False,
+        fontsize=12.4,
+        handlelength=0.95,
+        handletextpad=0.22,
+        labelspacing=0.14
+    )
+
+
+def plot_b(ax):
+    x = sensitivity_df["W_LOW"].to_numpy()
+
+    metric_specs = [
+        ("topk_overlap_ratio", "Top-k overlap", COL["black"]),
+        ("rank_spearman", "Rank stability", COL["blue_dark"]),
+        ("class_consistency", "Class consistency", COL["green_dark"]),
+    ]
+
+    ax.axvspan(
+        0.30, 0.36,
+        color=COL["grey2"],
+        alpha=0.22,
+        zorder=0
+    )
+
+    for col, label, color in metric_specs:
+        y = sensitivity_df[col].to_numpy(dtype=float)
+
+        ax.plot(
+            x, y,
+            color=color,
+            lw=2.35,
+            zorder=3,
+            label=label
+        )
+
+        ax.scatter(
+            x, y,
+            s=24,
+            color="white",
+            edgecolor=color,
+            linewidth=0.8,
+            zorder=4
+        )
+
+    ax.axvline(
+        W_LOW,
+        color=COL["grey4"],
+        lw=1.35,
+        ls="--",
+        zorder=2
+    )
+
+    ax.text(
+        W_LOW,
+        1.02,
+        "default",
+        transform=ax.get_xaxis_transform(),
+        ha="center",
+        va="bottom",
+        fontsize=12.2,
+        color=COL["grey4"],
+        fontweight="bold"
+    )
+
+    summary = (
+        f"mean overlap = {sensitivity_df['topk_overlap_ratio'].mean():.2f}\n"
+        f"mean rank stability = {sensitivity_df['rank_spearman'].mean():.2f}\n"
+        f"mean class consistency = {sensitivity_df['class_consistency'].mean():.2f}"
+    )
+
+    ax.text(
+        0.965, 0.08,
+        summary,
+        transform=ax.transAxes,
+        ha="right", va="bottom",
+        fontsize=12.4,
+        color=COL["grey4"],
+        bbox=dict(
+            boxstyle="round,pad=0.26,rounding_size=0.03",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.8,
+            alpha=0.94
+        )
+    )
+
+    ax.set_xlim(x.min() - 0.005, x.max() + 0.005)
+
+    y_all = sensitivity_df[["topk_overlap_ratio", "rank_spearman", "class_consistency"]].to_numpy(dtype=float)
+    y_min = np.nanmin(y_all)
+    y_max = np.nanmax(y_all)
+    ax.set_ylim(max(0.0, y_min - 0.035), min(1.05, y_max + 0.035))
+
+    ax.set_xlabel(r"Lower preference boundary, $W_{\mathrm{LOW}}$")
+    ax.set_ylabel("Stability metric")
+
+    boxed_axis(ax, x_ticks=4, y_ticks=3, grid=True)
+
+    leg = ax.legend(
+        loc="lower left",
+        bbox_to_anchor=(0.015, 0.010),
+        borderaxespad=0.0,
+        frameon=True,
+        fontsize=12.4,
+        handlelength=1.35,
+        handletextpad=0.25,
+        labelspacing=0.10,
+        borderpad=0.18
+    )
+    leg.get_frame().set_facecolor("white")
+    leg.get_frame().set_edgecolor("white")
+    leg.get_frame().set_alpha(0.90)
+
+
+def get_barcode_df():
+    union = feasible_df.loc[
+        feasible_df["uid"].isin(cpf_set | capr_set)
+    ].copy()
+
+    if union.empty:
+        return union
+
+    union["status_order"] = union["uid"].apply(
+        lambda uid: 0 if uid in overlap_set else (1 if uid in capr_set else 2)
+    )
+
+    per_class_quota = max(3, MAX_BARCODE_ITEMS // 3)
+    rows = []
+
+    for lab in CLASS_ORDER:
+        sub = union.loc[union["capr_label"] == lab].copy()
+
+        if sub.empty:
+            continue
+
+        sub = sub.sort_values(
+            ["status_order", "best_rank", "capr_score", "density", "SAScore"],
+            ascending=[True, True, False, False, True]
+        ).head(per_class_quota)
+
+        rows.append(sub)
+
+    out = pd.concat(rows, ignore_index=True) if rows else union.copy()
+    out = out.drop_duplicates("uid").head(MAX_BARCODE_ITEMS)
+
+    ordered = []
+    current_y = 0.0
+    gap = 0.75
+
+    for lab in CLASS_ORDER:
+        sub = out.loc[out["capr_label"] == lab].copy()
+
+        if sub.empty:
+            continue
+
+        sub = sub.sort_values(
+            ["status_order", "representative_weight", "best_rank"],
+            ascending=[True, True, True]
+        )
+
+        for _, r in sub.iterrows():
+            rec = r.to_dict()
+            rec["ypos"] = current_y
+            ordered.append(rec)
+            current_y += 1.0
+
+        current_y += gap
+
+    return pd.DataFrame(ordered)
+
+
+def plot_c(ax):
+    bar_df = get_barcode_df()
+
+    if bar_df.empty:
+        ax.text(0.5, 0.5, "No CPF/CAPR candidates", ha="center", va="center")
+        return
+
+    ax.axvspan(0, W_LOW, color=CLASS_COLORS["SAScore_preferred"], alpha=0.055, lw=0, zorder=0)
+    ax.axvspan(W_LOW, W_HIGH, color=CLASS_COLORS["balance"], alpha=0.055, lw=0, zorder=0)
+    ax.axvspan(W_HIGH, 1, color=CLASS_COLORS["density_preferred"], alpha=0.055, lw=0, zorder=0)
+
+    ax.axvline(W_LOW, color=COL["grey3"], lw=0.9, ls="--", zorder=1)
+    ax.axvline(W_HIGH, color=COL["grey3"], lw=0.9, ls="--", zorder=1)
+
+    # Keep the y-axis clean for 17 cm-wide final placement.
+    # The earlier vertical class labels/side strips are removed because
+    # the line colours and top preference bands already encode the classes.
+    class_boundaries = []
+    for lab in CLASS_ORDER[:-1]:
+        sub = bar_df.loc[bar_df["capr_label"] == lab]
+        if len(sub):
+            class_boundaries.append(sub["ypos"].max() + 0.50)
+
+    for y_sep in class_boundaries:
+        ax.axhline(
+            y_sep,
+            color=COL["grey2"],
+            lw=0.85,
+            ls="-",
+            alpha=0.75,
+            zorder=1
+        )
+
+    for _, r in bar_df.iterrows():
+        color = CLASS_COLORS[r["capr_label"]]
+        a = r["dominant_interval_start"]
+        b = r["dominant_interval_end"]
+        rep = r["representative_weight"]
+        uid = int(r["uid"])
+        y = r["ypos"]
+
+        if np.isfinite(a) and np.isfinite(b) and b >= a:
+            ax.plot(
+                [a, b],
+                [y, y],
+                color=color,
+                lw=6.2,
+                alpha=0.88,
+                solid_capstyle="round",
+                zorder=3
+            )
+
+        ax.scatter(
+            rep, y,
+            s=48,
+            color="white",
+            edgecolor=color,
+            linewidth=1.15,
+            zorder=4
+        )
+
+        if uid in overlap_set:
+            ax.scatter(
+                rep, y,
+                marker="*",
+                s=138,
+                color=COL["gold"],
+                edgecolor=COL["black"],
+                linewidth=0.48,
+                zorder=5
+            )
+        elif uid in cpf_set:
+            ax.scatter(
+                rep, y,
+                marker="o",
+                s=64,
+                facecolor="none",
+                edgecolor=COL["black"],
+                linewidth=1.0,
+                zorder=5
+            )
+        elif uid in capr_set:
+            ax.scatter(
+                rep, y,
+                marker="o",
+                s=72,
+                facecolor="none",
+                edgecolor=COL["orange"],
+                linewidth=1.10,
+                zorder=5
+            )
+
+    ax.set_yticks(bar_df["ypos"])
+    ax.set_yticklabels(
+        [safe_label(n, 8) for n in bar_df["NAME"]],
+        fontsize=15.4
+    )
+
+    for tick in ax.get_yticklabels():
+        tick.set_horizontalalignment("right")
+
+    ax.invert_yaxis()
+
+    # Start exactly from 0.0; the y tick labels are outside the axes, so no
+    # negative x-range is needed inside the plotting area.
+    ax.set_xlim(0.0, 1.0)
+
+    ax.set_xlabel(r"Preference weight on density, $w$", labelpad=7)
+    ax.set_ylabel("")
+
+    top_y = 0.955
+    ax.text(W_LOW / 2, top_y, "SAS", transform=ax.get_xaxis_transform(),
+            ha="center", va="top", fontsize=15.0, color=CLASS_COLORS["SAScore_preferred"], fontweight="bold")
+    ax.text((W_LOW + W_HIGH) / 2, top_y, "Balance", transform=ax.get_xaxis_transform(),
+            ha="center", va="top", fontsize=15.0, color=CLASS_COLORS["balance"], fontweight="bold")
+    ax.text((W_HIGH + 1) / 2, top_y, "Density", transform=ax.get_xaxis_transform(),
+            ha="center", va="top", fontsize=15.0, color=CLASS_COLORS["density_preferred"], fontweight="bold")
+
+    boxed_axis(ax, x_ticks=3, y_ticks=None, grid=False)
+    ax.tick_params(axis="y", length=0, pad=9, labelsize=15.4)
+    ax.tick_params(axis="x", labelsize=16.2, pad=5)
+
+    handles = [
+        Line2D([], [], marker="o", ls="", ms=5.6, mfc="none", mec=COL["black"], mew=1.0, label="CPF"),
+        Line2D([], [], marker="o", ls="", ms=5.6, mfc="none", mec=COL["orange"], mew=1.1, label="CAPR"),
+        Line2D([], [], marker="*", ls="", ms=7.4, mfc=COL["gold"], mec=COL["black"], label="Overlap"),
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="upper center",
+        bbox_to_anchor=(0.56, -0.13),
+        frameon=False,
+        fontsize=12.6,
+        ncol=3,
+        handlelength=0.7,
+        handletextpad=0.22,
+        columnspacing=0.72
+    )
+
+
+def plot_d(ax):
+    """
+    Panel d, final version.
+
+    Design choice:
+    - Pareto layers are shown as neutral grey/black structural guides.
+    - CAPR preference classes are drawn on top with high-contrast colours.
+    - CAPR top-k is highlighted by a black halo, avoiding a misleading single
+      orange halo for all preference classes.
+    """
+
+    # Draw every Pareto layer first: deep layers first, layer 1 last.
+    # The neutral layer colours prevent confusion with CAPR preference colours.
+    for lyr in sorted(ALL_PARETO_LAYERS, reverse=True):
+        sub = feasible_df.loc[feasible_df["pareto_layer"] == lyr].sort_values("SAScore")
+        if sub.empty:
+            continue
+
+        color = pareto_layer_line_color(lyr, MAX_PARETO_LAYER)
+        lw = pareto_layer_line_width(lyr)
+        alpha = pareto_layer_alpha(lyr)
+        z = 3 if lyr > 1 else 5
+
+        if len(sub) >= 2:
+            ax.plot(
+                sub["SAScore"],
+                sub["density"],
+                color=color,
+                lw=lw,
+                alpha=alpha,
+                zorder=z,
+                path_effects=[
+                    pe.Stroke(
+                        linewidth=lw + (1.55 if lyr == 1 else 0.95),
+                        foreground="white",
+                        alpha=0.72
+                    ),
+                    pe.Normal()
+                ]
+            )
+        else:
+            ax.scatter(
+                sub["SAScore"],
+                sub["density"],
+                s=26,
+                color=color,
+                alpha=alpha,
+                edgecolor="white",
+                linewidth=0.25,
+                zorder=z
+            )
+
+    # Preference-class points: draw after Pareto lines so the point colours and
+    # the legend are visually consistent and easy to distinguish.
+    for lab in CLASS_ORDER:
+        sub = feasible_df.loc[feasible_df["capr_label"] == lab]
+        ax.scatter(
+            sub["SAScore"],
+            sub["density"],
+            s=42,
+            facecolor=CLASS_COLORS[lab],
+            edgecolor="white",
+            linewidth=0.38,
+            alpha=0.82,
+            zorder=8,
+        )
+
+    # CPF points are outlined subtly, but not filled in black, so they do not
+    # override the CAPR preference colour of the same candidate.
+    cpf = feasible_df.loc[feasible_df["CPF"]]
+    if len(cpf):
+        ax.scatter(
+            cpf["SAScore"],
+            cpf["density"],
+            s=78,
+            facecolor="none",
+            edgecolor=COL["black"],
+            linewidth=1.25,
+            alpha=0.98,
+            zorder=9,
+        )
+
+    # CAPR top-k halo: neutral black ring to avoid implying that all top-k
+    # candidates belong to the orange/density-preferred class.
+    if len(capr_top_df):
+        ax.scatter(
+            capr_top_df["SAScore"],
+            capr_top_df["density"],
+            s=142,
+            facecolor="none",
+            edgecolor=COL["black"],
+            linewidth=1.50,
+            alpha=0.98,
+            zorder=10,
+        )
+
+    ax.set_xlabel("SAScore")
+    ax.set_ylabel(r"Density, $\rho$ (g cm$^{-3}$)")
+
+    ax.set_xlim(FULL_XLIM)
+    ax.set_ylim(FULL_YLIM)
+
+    boxed_axis(ax, x_ticks=3, y_ticks=3, grid=True)
+
+    handles = [
+        Line2D([], [], marker="o", ls="", ms=6.5,
+               mfc=CLASS_COLORS["SAScore_preferred"], mec="white", mew=0.45,
+               label="SAS preferred"),
+        Line2D([], [], marker="o", ls="", ms=6.5,
+               mfc=CLASS_COLORS["balance"], mec="white", mew=0.45,
+               label="Balanced"),
+        Line2D([], [], marker="o", ls="", ms=6.5,
+               mfc=CLASS_COLORS["density_preferred"], mec="white", mew=0.45,
+               label="Density preferred"),
+        Line2D([], [], ls="-", lw=2.35,
+               color=COL["black"], label="Layer 1 / CPF"),
+        Line2D([], [], ls="-", lw=1.35,
+               color=COL["layer2"], label=f"Layers 2–{MAX_PARETO_LAYER}"),
+        Line2D([], [], marker="o", ls="", ms=7.1,
+               mfc="none", mec=COL["black"], mew=1.35, label="CAPR top-k"),
+    ]
+
+    ax.legend(
+        handles=handles,
+        loc="lower right",
+        frameon=False,
+        fontsize=11.7,
+        handlelength=1.10,
+        handletextpad=0.25,
+        labelspacing=0.12,
+        borderaxespad=0.20,
+    )
+
+
+def plot_e(ax):
+    records = []
+    for layer_name in LAYER_ORDER:
+        sub_layer = feasible_df.loc[feasible_df["layer_display"] == layer_name]
+
+        for lab in CLASS_ORDER:
+            sub = sub_layer.loc[sub_layer["capr_label"] == lab]
+
+            records.append({
+                "layer": layer_name,
+                "label": lab,
+                "n": len(sub),
+                "utility": float(np.nanmedian(sub["u_capr_score"])) if len(sub) else np.nan,
+            })
+
+    mat = pd.DataFrame(records)
+
+    x_map = {lab: i for i, lab in enumerate(CLASS_ORDER)}
+    y_map = {layer: i for i, layer in enumerate(LAYER_ORDER)}
+
+    for ix in range(len(CLASS_ORDER)):
+        for iy in range(len(LAYER_ORDER)):
+            ax.add_patch(Rectangle(
+                (ix - 0.5, iy - 0.5),
+                1, 1,
+                fc=COL["grey0"],
+                ec="white",
+                lw=1.1,
+                zorder=0
+            ))
+
+    max_n = max(1, int(mat["n"].max()))
+    norm = Normalize(vmin=0, vmax=1)
+
+    for _, r in mat.iterrows():
+        ix = x_map[r["label"]]
+        iy = y_map[r["layer"]]
+
+        n = int(r["n"])
+        utility = 0 if not np.isfinite(r["utility"]) else float(r["utility"])
+
+        size = 120 + 1080 * np.sqrt(n / max_n)
+        color = CMAP_MATRIX(norm(utility))
+
+        edge_color = COL["black"] if r["layer"] == "L1" else COL["grey4"]
+        edge_lw = 1.25 if r["layer"] == "L1" else 0.65
+
+        if n > 0:
+            ax.scatter(
+                ix, iy,
+                s=size,
+                color=color,
+                edgecolor=edge_color,
+                linewidth=edge_lw,
+                alpha=0.97,
+                zorder=3
+            )
+
+            ax.text(
+                ix, iy,
+                str(n),
+                ha="center", va="center",
+                fontsize=14.4,
+                fontweight="bold",
+                color="black",
+                zorder=5
+            )
+        else:
+            ax.text(
+                ix, iy,
+                "0",
+                ha="center", va="center",
+                fontsize=12.8,
+                color=COL["grey3"],
+                zorder=5
+            )
+
+    ax.set_xticks(range(len(CLASS_ORDER)))
+    ax.set_xticklabels(
+        ["SAS\npreferred", "Balanced", "Density\npreferred"],
+        fontsize=14.3
+    )
+
+    ax.set_yticks(range(len(LAYER_ORDER)))
+    ax.set_yticklabels(LAYER_ORDER, fontsize=14.8)
+
+    ax.invert_yaxis()
+
+    ax.set_xlabel("CAPR preference class")
+    ax.set_ylabel("Pareto layer")
+
+    boxed_axis(ax, x_ticks=None, y_ticks=None, grid=False)
+    ax.tick_params(axis="both", length=0)
+
+    sm = ScalarMappable(norm=norm, cmap=CMAP_MATRIX)
+    sm.set_array([])
+
+    cbar = plt.colorbar(sm, ax=ax, fraction=0.050, pad=0.040)
+    cbar.set_label("Median CAPR utility", fontsize=13.4, labelpad=6)
+    cbar.ax.tick_params(labelsize=12.5, direction="in", length=3)
+    cbar.outline.set_linewidth(0.75)
+
+    ax.text(
+        0.02, 0.98,
+        "Circle size = count\nBlack edge = CPF layer",
+        transform=ax.transAxes,
+        ha="left", va="top",
+        fontsize=12.0,
+        color=COL["grey4"],
+        bbox=dict(
+            boxstyle="round,pad=0.24,rounding_size=0.03",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.75,
+            alpha=0.93
+        )
+    )
+
+
+def plot_f(ax):
+    """
+    Publication-optimized fingerprint heatmap.
+
+    Why this version is cleaner:
+    1) The previous colored side bars are removed. They only repeated the row
+       category information and added visual clutter.
+    2) The colorbar is removed because every cell already carries the exact
+       median utility value. This makes panel f more compact and easier to read
+       in a 2 x 3 composite figure.
+    3) Row labels remain black for maximum print clarity; preference categories
+       are encoded by row names and by the quantitative fingerprint itself.
+    """
+    metric_cols = [m for m, _ in PROFILE_METRICS]
+    metric_labs = [lab for _, lab in PROFILE_METRICS]
+
+    heat = []
+    row_labels = []
+
+    for lab in CLASS_ORDER:
+        sub = feasible_df.loc[feasible_df["capr_label"] == lab].copy()
+        row_labels.append(f"{CLASS_LABELS[lab]}\n(n={len(sub)})")
+
+        vals = []
+        for m in metric_cols:
+            vals.append(float(np.nanmedian(sub[m])) if len(sub) else np.nan)
+        heat.append(vals)
+
+    heat = np.asarray(heat, dtype=float)
+    heat_plot = np.nan_to_num(heat, nan=0.0)
+
+    im = ax.imshow(
+        heat_plot,
+        cmap=CMAP_HEAT,
+        vmin=0,
+        vmax=1,
+        aspect="auto",
+        interpolation="nearest",
+        zorder=1
+    )
+
+    # Clean white tile separators
+    ax.set_xticks(np.arange(-0.5, len(metric_labs), 1), minor=True)
+    ax.set_yticks(np.arange(-0.5, len(row_labels), 1), minor=True)
+    ax.grid(which="minor", color="white", linestyle="-", linewidth=1.45)
+    ax.tick_params(which="minor", bottom=False, left=False)
+
+    ax.set_xticks(np.arange(len(metric_labs)))
+    ax.set_xticklabels(metric_labs, fontsize=14.5, rotation=0)
+
+    ax.set_yticks(np.arange(len(row_labels)))
+    ax.set_yticklabels(row_labels, fontsize=14.5, color="black")
+
+    # Cell values: exact numbers make a separate colorbar unnecessary.
+    for i in range(heat.shape[0]):
+        for j in range(heat.shape[1]):
+            val = heat[i, j]
+            txt = "–" if not np.isfinite(val) else f"{val:.2f}"
+
+            ax.text(
+                j, i,
+                txt,
+                ha="center",
+                va="center",
+                fontsize=14.8,
+                fontweight="bold" if np.isfinite(val) and val >= 0.80 else "normal",
+                color="black",
+                zorder=4
+            )
+
+    # Minimal explanation inside the panel; no extra side bars, no second legend.
+    ax.text(
+        0.985, 0.965,
+        "median normalized\nutility",
+        transform=ax.transAxes,
+        ha="right", va="top",
+        fontsize=12.4,
+        color=COL["grey4"],
+        bbox=dict(
+            boxstyle="round,pad=0.24,rounding_size=0.03",
+            facecolor="white",
+            edgecolor=COL["grey2"],
+            linewidth=0.75,
+            alpha=0.92
+        ),
+        zorder=8
+    )
+
+    ax.set_xlabel("Normalized property utility")
+    ax.set_ylabel("")
+
+    boxed_axis(ax, x_ticks=None, y_ticks=None, grid=False)
+    ax.tick_params(axis="both", length=0)
+
+
+# ============================================================
+# 9. Draw figure
+# ============================================================
+
+# Use an asymmetric GridSpec instead of a uniform plt.subplots(wspace=...).
+# Reason: panels c and f have long left-side row labels, and panel e has a
+# colorbar. A uniform inter-column spacing makes the gap between columns 1--2
+# visually too large and the gap between columns 2--3 too tight. The spacer
+# columns below intentionally make the first gap smaller and the second gap
+# larger, so the perceived white space is more balanced in the final 17 cm-wide
+# composite figure.
+fig = plt.figure(figsize=MAIN_FIGSIZE)
+
+gs = fig.add_gridspec(
+    nrows=2,
+    ncols=5,
+    left=0.060,
+    right=0.985,
+    top=0.965,
+    bottom=0.112,
+    width_ratios=[1.00, 0.34, 1.00, 0.52, 1.00],
+    height_ratios=[1.00, 1.00],
+    wspace=0.00,
+    hspace=0.62,
+)
+
+axes = np.array([
+    [fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 2]), fig.add_subplot(gs[0, 4])],
+    [fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 2]), fig.add_subplot(gs[1, 4])],
+], dtype=object)
+
+plot_funcs = [
+    plot_a,
+    plot_b,
+    plot_c,
+    plot_d,
+    plot_e,
+    plot_f
+]
+
+for ax, func in zip(axes.ravel(), plot_funcs):
+    func(ax)
+
+if SAVE_FIGURES:
+    save_multi_format(fig, "Case2_final_clean_CPF_CAPR_2x3_all_pareto_layers_v7_asymmetric_column_spacing")
+
+plt.show()
+
+print(f"\nAll outputs saved to: {OUT_DIR.resolve()}")

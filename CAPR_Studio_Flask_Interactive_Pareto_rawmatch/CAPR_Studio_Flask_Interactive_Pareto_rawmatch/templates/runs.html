@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Result archive{% endblock %}
+{% block page_title %}Result archive{% endblock %}
+{% block content %}
+<section class="panel result-hero">
+  <div>
+    <span class="eyebrow">Saved outputs</span>
+    <h2>Result archive</h2>
+    <p>Every completed run is saved under the local <code>outputs/</code> directory. Open any run to inspect figures or download result packages.</p>
+  </div>
+  <a class="btn primary" href="{{ url_for('index') }}">Run another analysis</a>
+</section>
+
+<section class="grid cards-grid">
+  {% for run in runs %}
+  <article class="case-card archive-card">
+    <div class="card-topline"><span>{{ run.created_at or 'Saved run' }}</span><span>{{ run.n_files }} files</span></div>
+    <h3>{{ run.summary.title }}</h3>
+    <div class="case-meta">
+      <div><small>Total</small><strong>{{ run.summary.n_total }}</strong></div>
+      <div><small>Feasible</small><strong>{{ run.summary.n_feasible }}</strong></div>
+      <div><small>Jaccard</small><strong>{{ '%.2f'|format(run.summary.jaccard) }}</strong></div>
+    </div>
+    <a class="btn primary full" href="{{ url_for('results', run_id=run.run_id) }}">Open saved results</a>
+  </article>
+  {% else %}
+  <div class="panel"><p>No saved runs yet.</p></div>
+  {% endfor %}
+</section>
+{% endblock %}

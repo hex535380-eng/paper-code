@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Running CAPR analysis{% endblock %}
+{% block page_title %}Running CAPR analysis{% endblock %}
+{% block content %}
+<section class="panel progress-panel" data-task-id="{{ task.task_id }}">
+  <div class="progress-head">
+    <div>
+      <span class="eyebrow">Live task monitor</span>
+      <h2>{{ task.title }}</h2>
+      <p>The analysis is running in the background. Results are saved automatically, and figures will appear when the run finishes.</p>
+    </div>
+    <div class="task-state" id="taskState">{{ task.state }}</div>
+  </div>
+
+  <div class="progress-shell">
+    <div class="progress-bar" id="progressBar" style="width: {{ task.progress }}%"></div>
+  </div>
+  <div class="progress-meta">
+    <b id="progressValue">{{ task.progress }}%</b>
+    <span id="progressMessage">{{ task.message }}</span>
+  </div>
+
+  <div class="progress-actions" id="progressActions" style="display:none">
+    <a class="btn primary" id="viewResultsBtn" href="#">Open full results gallery</a>
+    <a class="btn ghost" href="{{ url_for('runs_archive') }}">View result archive</a>
+  </div>
+
+  <div id="progressError" class="error-box" style="display:none"></div>
+</section>
+
+<section class="panel" id="livePreviewPanel" style="display:none">
+  <div class="section-title">
+    <div>
+      <span class="eyebrow">Completed output</span>
+      <h3>Preview figures</h3>
+    </div>
+    <button class="btn small" type="button" id="refreshPreviewBtn">Refresh preview</button>
+  </div>
+  <div class="figure-grid compact" id="livePreviewGrid"></div>
+</section>
+
+<section class="panel">
+  <h3>Run log</h3>
+  <ol class="run-log" id="runLog">
+    {% for row in task.logs %}<li><span>{{ row.time }}</span>{{ row.message }}</li>{% endfor %}
+  </ol>
+</section>
+{% endblock %}

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}CAPR Studio{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">C</div>
+        <div>
+          <div class="brand-title">CAPR Studio</div>
+          <div class="brand-subtitle">Constraint-aware ranking</div>
+        </div>
+      </div>
+      <nav class="nav">
+        <a href="{{ url_for('index') }}">Dashboard</a>
+        <a href="{{ url_for('case_page', case_id='case1') }}">Case 1</a>
+        <a href="{{ url_for('case_page', case_id='case2') }}">Case 2</a>
+        <a href="{{ url_for('case_page', case_id='case3') }}">Case 3</a>
+        <a href="{{ url_for('custom') }}">New dataset</a>
+        <a href="{{ url_for('runs_archive') }}">Result archive</a>
+      </nav>
+      <div class="sidebar-card">
+        <div class="small-label">Workflow</div>
+        <ol>
+          <li>Load data</li>
+          <li>Apply constraints</li>
+          <li>Compute UPF / CPF</li>
+          <li>Build Pareto layers</li>
+          <li>Scan CAPR weights</li>
+          <li>Export figures</li>
+        </ol>
+      </div>
+    </aside>
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <span class="eyebrow">Interactive CAPR platform</span>
+          <h1>{% block page_title %}CAPR Studio{% endblock %}</h1>
+        </div>
+        <div class="status-pill">Local Flask · Reproducible</div>
+      </div>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-wrap">
+        {% for category, message in messages %}
+          <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+        </div>
+      {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
